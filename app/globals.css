@@ -1,26 +1,937 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #0A0E1A;
+  --foreground: #F8FAFC;
+  --bronze: #BA975F;
+  --blue: #1A7DA1;
 }
+
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
+  --font-display: var(--font-playfair);
+  --font-heading: var(--font-poppins);
+  --font-body: var(--font-dm-sans);
+  --font-persian: Shabnam, Vazirmatn;
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+* {
+  direction: rtl;
+}
+
+html {
+  direction: rtl;
+  scroll-behavior: smooth;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: Shabnam, Vazirmatn, var(--font-dm-sans), DM Sans, sans-serif;
+  direction: rtl;
+  text-align: right;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-feature-settings: "kern" 1, "liga" 1, "calt" 1;
+  text-rendering: optimizeLegibility;
+  font-variant-ligatures: common-ligatures;
+  font-optical-sizing: auto;
+}
+
+/* Admin Panel - Use Shabnam font for everything */
+[data-admin-panel="true"],
+.admin-panel,
+.admin-panel * {
+  font-family: Shabnam, Vazirmatn, sans-serif !important;
+}
+
+/* Disable GPU-intensive animations and effects in admin panel */
+[data-admin-panel="true"],
+.admin-panel {
+  /* Disable all animations */
+  animation: none !important;
+  /* Disable backdrop filters (GPU intensive) */
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+[data-admin-panel="true"] *,
+.admin-panel * {
+  /* Disable animations on all children */
+  animation-duration: 0s !important;
+  animation-delay: 0s !important;
+  /* Disable transforms that trigger GPU */
+  will-change: auto !important;
+  /* Disable backdrop filters */
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  /* Disable filter effects */
+  filter: none !important;
+}
+
+/* Re-enable essential transitions for admin panel interactions (but keep them simple) */
+[data-admin-panel="true"] button,
+[data-admin-panel="true"] a,
+[data-admin-panel="true"] input,
+[data-admin-panel="true"] select,
+.admin-panel button,
+.admin-panel a,
+.admin-panel input,
+.admin-panel select {
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease !important;
+  /* No transform transitions */
+  transform: none !important;
+}
+
+/* Override heading fonts in admin panel - must be very specific */
+.admin-panel h1,
+.admin-panel h2,
+.admin-panel h3,
+.admin-panel h4,
+.admin-panel h5,
+.admin-panel h6,
+.admin-panel .h1,
+.admin-panel .h2,
+.admin-panel .h3,
+.admin-panel .h4,
+.admin-panel .h5,
+.admin-panel .h6,
+.admin-panel .h1-persian,
+.admin-panel .h2-persian,
+.admin-panel .h3-persian,
+.admin-panel .h4-persian,
+.admin-panel .h5-persian,
+.admin-panel .h6-persian,
+.admin-panel .display-1,
+.admin-panel .display-2,
+.admin-panel .display-persian,
+.admin-panel [class*="h1"],
+.admin-panel [class*="h2"],
+.admin-panel [class*="h3"],
+.admin-panel [class*="h4"],
+.admin-panel [class*="display"] {
+  font-family: Shabnam, Vazirmatn, sans-serif !important;
+  letter-spacing: normal !important;
+}
+
+/* Persian text optimization */
+[lang="fa"], 
+[dir="rtl"] {
+  font-family: Shabnam, Vazirmatn, sans-serif;
+  font-feature-settings: "kern" 1, "liga" 1, "calt" 1;
+  text-rendering: optimizeLegibility;
+}
+
+/* Better font rendering for headings */
+h1, h2, h3, h4, h5, h6,
+.h1, .h2, .h3, .h4, .h5, .h6,
+.display-1, .display-2, .display-persian {
+  font-feature-settings: "kern" 1, "liga" 1, "calt" 1;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Typography Classes */
+.display-1 {
+  font-family: var(--font-playfair), Playfair Display, serif;
+  font-size: 5rem;
+  line-height: 1.1;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+/* Admin panel overrides for display classes */
+.admin-panel .display-1,
+.admin-panel .display-2 {
+  font-family: Shabnam, Vazirmatn, sans-serif !important;
+  letter-spacing: normal !important;
+}
+
+.display-2 {
+  font-family: var(--font-playfair), Playfair Display, serif;
+  font-size: 4rem;
+  line-height: 1.15;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.display-persian {
+  font-family: Shabnam, Vazirmatn, sans-serif;
+  font-size: 4.5rem;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+h1, .h1 {
+  font-family: var(--font-playfair), Playfair Display, serif;
+  font-size: 3rem;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+/* Admin panel overrides for h1 */
+.admin-panel h1,
+.admin-panel .h1 {
+  font-family: Shabnam, Vazirmatn, sans-serif !important;
+  letter-spacing: normal !important;
+}
+
+h1-persian, .h1-persian {
+  font-family: Shabnam, Vazirmatn, sans-serif;
+  font-size: 3rem;
+  line-height: 1.3;
+  font-weight: 700;
+  letter-spacing: -0.005em;
+}
+
+h2, .h2 {
+  font-family: var(--font-poppins), Poppins, sans-serif;
+  font-size: 2.25rem;
+  line-height: 1.3;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+
+/* Admin panel overrides for h2 */
+.admin-panel h2,
+.admin-panel .h2 {
+  font-family: Shabnam, Vazirmatn, sans-serif !important;
+  letter-spacing: normal !important;
+}
+
+h2-persian, .h2-persian {
+  font-family: Shabnam, Vazirmatn, sans-serif;
+  font-size: 2.25rem;
+  line-height: 1.4;
+  font-weight: 600;
+}
+
+h3, .h3 {
+  font-family: var(--font-poppins), Poppins, sans-serif;
+  font-size: 1.75rem;
+  line-height: 1.4;
+  font-weight: 600;
+}
+
+/* Admin panel overrides for h3 */
+.admin-panel h3,
+.admin-panel .h3 {
+  font-family: Shabnam, Vazirmatn, sans-serif !important;
+  letter-spacing: normal !important;
+}
+
+h3-persian, .h3-persian {
+  font-family: Shabnam, Vazirmatn, sans-serif;
+  font-size: 1.75rem;
+  line-height: 1.5;
+  font-weight: 600;
+}
+
+h4, .h4 {
+  font-family: var(--font-dm-sans), DM Sans, sans-serif;
+  font-size: 1.5rem;
+  line-height: 1.5;
+  font-weight: 600;
+}
+
+h4-persian, .h4-persian {
+  font-family: Shabnam, Vazirmatn, sans-serif;
+  font-size: 1.5rem;
+  line-height: 1.6;
+  font-weight: 600;
+}
+
+.lead {
+  font-family: var(--font-playfair), Playfair Display, serif;
+  font-size: 1.5rem;
+  line-height: 1.6;
+  font-weight: 400;
+  font-style: italic;
+}
+
+.label {
+  font-family: var(--font-poppins), Poppins, sans-serif;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.price {
+  font-family: var(--font-poppins), Poppins, sans-serif;
+  font-size: 2rem;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+/* Navigation & Menu Typography */
+.nav-brand {
+  font-family: Shabnam, Vazirmatn, sans-serif;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.nav-link {
+  font-family: Shabnam, Vazirmatn, sans-serif;
+  font-size: 1rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  line-height: 1.5;
+}
+
+.nav-link-sm {
+  font-family: Shabnam, Vazirmatn, sans-serif;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  line-height: 1.5;
+}
+
+/* Sidebar menu items */
+.sidebar-nav-item {
+  font-family: Shabnam, Vazirmatn, sans-serif;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  line-height: 1.5;
+}
+
+.sidebar-nav-label {
+  font-family: Shabnam, Vazirmatn, sans-serif;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(248, 250, 252, 0.5);
+}
+
+/* Layout containers – never touch viewport edge */
+.container-narrow {
+  max-width: 720px;
+  margin-inline: auto;
+  padding-inline: 1.5rem;
+}
+
+.container-content {
+  max-width: 1120px;
+  margin-inline: auto;
+  padding-inline: 1.5rem;
+}
+
+.container-wide {
+  max-width: 1280px;
+  margin-inline: auto;
+  padding-inline: 1.5rem;
+}
+
+/* Page frame – outer wrapper for main site pages (desktop feels finished) */
+.page-frame {
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
+  padding-inline: 1.5rem;
+}
+
+@media (min-width: 768px) {
+  .container-narrow { padding-inline: 2rem; }
+  .container-content { padding-inline: 2rem; }
+  .container-wide { padding-inline: 2rem; }
+  .page-frame { padding-inline: 2rem; }
+}
+
+@media (min-width: 1024px) {
+  .container-narrow { padding-inline: 2.5rem; }
+  .container-content { padding-inline: 3rem; }
+  .container-wide { padding-inline: 3rem; }
+  .page-frame { padding-inline: 3rem; }
+}
+
+@media (min-width: 1280px) {
+  .container-narrow { padding-inline: 3rem; }
+  .container-content { padding-inline: 3.5rem; }
+  .container-wide { padding-inline: 4rem; }
+  .page-frame { padding-inline: 4rem; }
+}
+
+/* Desktop: subtle “canvas” so content never feels raw edge-to-edge */
+@media (min-width: 1024px) {
+  .content-canvas {
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+  }
+}
+
+/* Section spacing */
+.section-spacing {
+  padding-block: 4rem;
+}
+
+@media (min-width: 768px) {
+  .section-spacing { padding-block: 5rem; }
+}
+
+@media (min-width: 1024px) {
+  .section-spacing { padding-block: 6rem; }
+}
+
+/* Premium Gradient Text */
+.text-gradient-bronze {
+  background: linear-gradient(135deg, #BA975F 0%, #D4B88A 50%, #E8D4B0 100%);
+  background-size: 200% 200%;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  animation: gradientShift 5s ease infinite;
+}
+
+.text-gradient-blue {
+  background: linear-gradient(135deg, #1A7DA1 0%, #4A9FC4 50%, #7FD8C4 100%);
+  background-size: 200% 200%;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  animation: gradientShift 5s ease infinite;
+}
+
+.text-gradient-sunset {
+  background: linear-gradient(135deg, #BA975F 0%, #E67E7E 30%, #1A7DA1 70%, #4A9FC4 100%);
+  background-size: 200% 200%;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  animation: gradientShift 6s ease infinite;
+}
+
+.text-gradient-luxury {
+  background: linear-gradient(135deg, #BA975F 0%, #D4B88A 25%, #E67E7E 50%, #1A7DA1 75%, #4A9FC4 100%);
+  background-size: 300% 300%;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  animation: gradientShift 8s ease infinite;
+}
+
+/* Premium Background Effects */
+.bg-gradient-mesh {
+  background: 
+    radial-gradient(at 0% 0%, rgba(186, 151, 95, 0.15) 0px, transparent 50%),
+    radial-gradient(at 100% 0%, rgba(26, 125, 161, 0.15) 0px, transparent 50%),
+    radial-gradient(at 100% 100%, rgba(186, 151, 95, 0.1) 0px, transparent 50%),
+    radial-gradient(at 0% 100%, rgba(26, 125, 161, 0.1) 0px, transparent 50%);
+}
+
+.bg-gradient-radial-bronze {
+  background: radial-gradient(circle at center, rgba(186, 151, 95, 0.2) 0%, transparent 70%);
+}
+
+.bg-gradient-radial-blue {
+  background: radial-gradient(circle at center, rgba(26, 125, 161, 0.2) 0%, transparent 70%);
+}
+
+/* Glass morphism premium */
+.glass-premium {
+  background: rgba(30, 42, 71, 0.7);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow: 
+    0 8px 32px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+/* Dialog background - force solid background */
+[data-radix-dialog-content] {
+  background-color: #1E2A47 !important;
+  background: #1E2A47 !important;
+}
+
+.glass-light {
+  background: rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+/* Premium Shadows */
+.shadow-bronze-premium {
+  box-shadow: 
+    0 10px 40px rgba(186, 151, 95, 0.3),
+    0 0 0 1px rgba(186, 151, 95, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.shadow-blue-premium {
+  box-shadow: 
+    0 10px 40px rgba(26, 125, 161, 0.3),
+    0 0 0 1px rgba(26, 125, 161, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.shadow-luxury {
+  box-shadow: 
+    0 20px 60px rgba(0, 0, 0, 0.4),
+    0 0 0 1px rgba(186, 151, 95, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.shadow-bronze-glow {
+  box-shadow: 
+    0 8px 32px rgba(186, 151, 95, 0.4),
+    0 0 0 1px rgba(186, 151, 95, 0.2);
+}
+
+.shadow-bronze-glow-lg {
+  box-shadow: 
+    0 12px 48px rgba(186, 151, 95, 0.5),
+    0 0 0 1px rgba(186, 151, 95, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.shadow-bronze-glow-xl {
+  box-shadow: 
+    0 16px 64px rgba(186, 151, 95, 0.6),
+    0 0 0 1px rgba(186, 151, 95, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.15);
+}
+
+.bg-gradient-bronze {
+  background: linear-gradient(135deg, #BA975F 0%, #D4B88A 100%);
+}
+
+/* Premium Animations */
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fadeInDown {
+  from {
+    opacity: 0;
+    transform: translateY(-40px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes slideInRight {
+  from {
+    opacity: 0;
+    transform: translateX(-60px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes slideInLeft {
+  from {
+    opacity: 0;
+    transform: translateX(60px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes scaleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.9) translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes scaleInBounce {
+  0% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  50% {
+    transform: scale(1.05);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: -1000px 0;
+  }
+  100% {
+    background-position: 1000px 0;
+  }
+}
+
+@keyframes float {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-20px);
+  }
+}
+
+@keyframes glow {
+  0%, 100% {
+    box-shadow: 0 0 20px rgba(186, 151, 95, 0.3);
+  }
+  50% {
+    box-shadow: 0 0 40px rgba(186, 151, 95, 0.6), 0 0 60px rgba(186, 151, 95, 0.3);
+  }
+}
+
+@keyframes gradientShift {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes pulseGlow {
+  0%, 100% {
+    opacity: 1;
+    filter: drop-shadow(0 0 10px rgba(186, 151, 95, 0.5));
+  }
+  50% {
+    opacity: 0.8;
+    filter: drop-shadow(0 0 20px rgba(186, 151, 95, 0.8));
+  }
+}
+
+@keyframes rotateGradient {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-fade-in {
+  animation: fadeInUp 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-fade-in-down {
+  animation: fadeInDown 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-slide-in-right {
+  animation: slideInRight 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-slide-in-left {
+  animation: slideInLeft 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-scale-in {
+  animation: scaleIn 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-scale-in-bounce {
+  animation: scaleInBounce 0.6s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+}
+
+.animate-shimmer {
+  animation: shimmer 2s infinite linear;
+  background: linear-gradient(
+    90deg,
+    rgba(186, 151, 95, 0) 0%,
+    rgba(186, 151, 95, 0.1) 50%,
+    rgba(186, 151, 95, 0) 100%
+  );
+  background-size: 1000px 100%;
+}
+
+.animate-float {
+  animation: float 6s ease-in-out infinite;
+}
+
+.animate-glow {
+  animation: glow 3s ease-in-out infinite;
+}
+
+.animate-gradient {
+  background-size: 200% 200%;
+  animation: gradientShift 8s ease infinite;
+}
+
+.animate-pulse-glow {
+  animation: pulseGlow 2s ease-in-out infinite;
+}
+
+/* Stagger animations */
+.stagger-1 { animation-delay: 0.1s; }
+.stagger-2 { animation-delay: 0.2s; }
+.stagger-3 { animation-delay: 0.3s; }
+.stagger-4 { animation-delay: 0.4s; }
+.stagger-5 { animation-delay: 0.5s; }
+
+/* RTL utilities */
+.rtl {
+  direction: rtl;
+}
+
+.ltr {
+  direction: ltr;
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0A0E1A;
+}
+
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(135deg, #BA975F, #8B6F3F);
+  border-radius: 5px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(135deg, #CEBA96, #BA975F);
+}
+
+/* Selection */
+::selection {
+  background: rgba(186, 151, 95, 0.3);
+  color: #F8FAFC;
+}
+
+/* Focus visible */
+:focus-visible {
+  outline: 2px solid #BA975F;
+  outline-offset: 2px;
+}
+
+/* Konva.js canvas container - ensure it fills parent */
+.konvajs-content {
+  width: 100% !important;
+  height: 100% !important;
+  cursor: inherit !important;
+  display: block !important;
+}
+
+#floor-plan-canvas-container .konvajs-content {
+  position: absolute !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+}
+
+.konvajs-content canvas {
+  display: block !important;
+  cursor: inherit !important;
+}
+
+/* Premium Persian Date Picker Styles - Override jalaali-react-date-picker */
+/* Scoped CSS variables only for date picker components - using library-specific variable names */
+.persian-calendar-wrapper,
+.persian-date-picker-wrapper,
+.persian-date-picker-input,
+.jalaali-react-date-picker {
+  --primary: #BA975F;
+  --text-primary: #F8FAFC;
+  --primary-fade: rgba(186, 151, 95, 0.15);
+  --text: #F8FAFC;
+  /* Note: Not overriding --background to avoid conflicts with app theme */
+  --background-disabled: #283960;
+  --background-hovered: rgba(186, 151, 95, 0.1);
+  --border-fade: rgba(51, 65, 85, 0.5);
+  --border: #334155;
+  --text-negative: #EF4444;
+  --day-label-background: #334155;
+  --highlight: #BA975F;
+  --weekend: #1A7DA1;
+}
+
+/* Panel Styles */
+.persian-calendar-wrapper .panel,
+.persian-calendar-wrapper .panel-jalaali {
+  background-color: #1E2A47 !important;
+  background: #1E2A47 !important;
+  border-radius: 1rem !important;
+  border: 2px solid #334155 !important;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.4), 0 8px 16px rgba(0, 0, 0, 0.3) !important;
+  backdrop-filter: blur(20px);
+  font-family: Shabnam, Vazirmatn, sans-serif !important;
+  direction: rtl !important;
+}
+
+.persian-calendar-wrapper .panel-header {
+  background: linear-gradient(135deg, rgba(186, 151, 95, 0.1) 0%, rgba(26, 125, 161, 0.1) 100%) !important;
+  border-bottom: 1px solid rgba(186, 151, 95, 0.2) !important;
+  padding: 1rem !important;
+}
+
+.persian-calendar-wrapper .panel-header-date {
+  color: #F8FAFC !important;
+  font-weight: 600 !important;
+  font-family: Shabnam, Vazirmatn, sans-serif !important;
+}
+
+.persian-calendar-wrapper .panel-header-date-selected {
+  color: #BA975F !important;
+  font-weight: 700 !important;
+}
+
+.persian-calendar-wrapper .panel-icon {
+  color: #BA975F !important;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
+.persian-calendar-wrapper .panel-icon:hover {
+  color: #CEBA96 !important;
+  background-color: rgba(186, 151, 95, 0.15) !important;
+  transform: scale(1.1) !important;
+}
+
+/* Calendar Day Styles */
+.persian-calendar-wrapper .panel-date-holder-item {
+  color: #E2E8F0 !important;
+  font-weight: 500 !important;
+  font-family: Shabnam, Vazirmatn, sans-serif !important;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  border-radius: 0.75rem !important;
+}
+
+.persian-calendar-wrapper .panel-date-holder-item:hover:not(.panel-date-holder-item-disabled):not(.panel-date-holder-item-selected) {
+  background-color: rgba(186, 151, 95, 0.15) !important;
+  border-color: rgba(186, 151, 95, 0.3) !important;
+  transform: scale(1.05) !important;
+}
+
+.persian-calendar-wrapper .panel-date-holder-item-selected {
+  background: linear-gradient(135deg, #BA975F 0%, #8B6F3F 100%) !important;
+  color: #0A0E1A !important;
+  font-weight: 700 !important;
+  box-shadow: 0 4px 12px rgba(186, 151, 95, 0.4) !important;
+  transform: scale(1.1) !important;
+}
+
+.persian-calendar-wrapper .panel-date-holder-item-today:not(.panel-date-holder-item-selected) {
+  border: 2px solid #1A7DA1 !important;
+  color: #1A7DA1 !important;
+  font-weight: 600 !important;
+}
+
+.persian-calendar-wrapper .panel-date-holder-item-disabled {
+  opacity: 0.3 !important;
+  cursor: not-allowed !important;
+  color: #64748B !important;
+}
+
+.persian-calendar-wrapper .panel-date-holder-item-weekend {
+  color: #1A7DA1 !important;
+}
+
+/* Input Date Picker Styles */
+.persian-date-picker-wrapper input,
+.persian-date-picker-input {
+  width: 100% !important;
+  height: 3rem !important;
+  padding: 0.75rem 1.25rem !important;
+  padding-right: 3rem !important;
+  border-radius: 0.75rem !important;
+  border: 2px solid #334155 !important;
+  background: #1E2A47 !important;
+  color: #F8FAFC !important;
+  font-family: Shabnam, Vazirmatn, sans-serif !important;
+  font-size: 1rem !important;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  direction: rtl !important;
+  text-align: right !important;
+}
+
+.persian-date-picker-wrapper input:focus,
+.persian-date-picker-input:focus {
+  outline: none !important;
+  border-color: #BA975F !important;
+  box-shadow: 0 0 0 4px rgba(186, 151, 95, 0.2) !important;
+}
+
+.persian-date-picker-wrapper input::placeholder,
+.persian-date-picker-input::placeholder {
+  color: #64748B !important;
+}
+
+.persian-date-picker-wrapper input:disabled,
+.persian-date-picker-input:disabled {
+  opacity: 0.5 !important;
+  cursor: not-allowed !important;
+  background: #283960 !important;
+}
+
+/* Calendar Container */
+.persian-calendar-container {
+  direction: rtl;
+  font-family: Shabnam, Vazirmatn, sans-serif;
+}
+
+/* Override jalaali-react-date-picker default styles */
+.jalaali-react-date-picker {
+  direction: rtl;
+  font-family: Shabnam, Vazirmatn, sans-serif;
+}
+
+.jalaali-react-date-picker input {
+  font-family: Shabnam, Vazirmatn, sans-serif !important;
+  direction: rtl !important;
+  text-align: right !important;
+}
+
+/* Time Picker Scrollbar Styles */
+.scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: #475569 #1E293B;
+}
+
+.scrollbar-thin::-webkit-scrollbar {
+  width: 6px;
+}
+
+.scrollbar-thin::-webkit-scrollbar-track {
+  background: #1E293B;
+  border-radius: 3px;
+}
+
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background: #475569;
+  border-radius: 3px;
+}
+
+.scrollbar-thin::-webkit-scrollbar-thumb:hover {
+  background: #64748B;
 }

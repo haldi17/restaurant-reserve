@@ -1,0 +1,349 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  admin
+  staff
+  client
+  customer_club
+}
+
+enum ReservationStatus {
+  pending
+  confirmed
+  cancelled
+  completed
+}
+
+enum PaymentStatus {
+  unpaid
+  paid
+  failed
+  refunded
+}
+
+enum LocationType {
+  restaurant
+  bar
+  lounge
+  terrace
+  private_dining
+}
+
+enum DayType {
+  weekday
+  weekend
+  special
+}
+
+model User {
+  id        String   @id @default(cuid())
+  phone     String   @unique
+  name      String?
+  role      UserRole @default(client)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  reservations         Reservation[]
+  customerClub         CustomerClub?
+  otpCodes             OTPCode[]
+  staffSectionAssignments StaffSectionAssignment[]
+
+  @@index([phone])
+  @@index([role])
+}
+
+model OTPCode {
+  id        String   @id @default(cuid())
+  phone     String
+  code      String
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [phone], references: [phone], onDelete: Cascade)
+
+  @@index([phone, code])
+  @@index([expiresAt])
+}
+
+model Location {
+  id          String        @id @default(cuid())
+  name        String
+  type        LocationType
+  description String?
+  imageUrl    String?
+  floorPlan   Json?         // Complete floor plan data structure
+  menuItems   Json?         // Menu items for this location (for future menu system)
+  openingHours Json?        // Opening hours: { default: { open: "20:00", close: "02:00" }, days: { [dayOfWeek]: { open: "...", close: "..." } } }
+  slotInterval Int?         // Time slot interval in minutes (default: 60)
+  isActive    Boolean       @default(true)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  sections     Section[]
+  reservations Reservation[]
+  timeSlots    TimeSlot[]
+
+  @@index([isActive])
+  @@index([type])
+}
+
+model Section {
+  id             String      @id @default(cuid())
+  locationId     String
+  name           String
+  viewType       String?     // "بدون دید", "دید تقریبی", "دید کامل", "دید محدود"
+  minCapacity    Int
+  maxCapacity    Int
+  isBestView     Boolean     @default(false)
+  hasStageView   Boolean     @default(false) // Only sections with stage view count toward event capacity
+  isActive       Boolean     @default(true)
+  shape          Json?       // Shape data from location floor plan designer
+  sectionFloorPlan Json?     // Section-level floor plan with tables layout
+  attributes     Json?       // Custom attributes (viewType, amenities, etc.)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  location          Location                @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  reservations      Reservation[]
+  sectionClosures   SectionClosure[]
+  pricingRules      PricingRule[]
+  staffAssignments  StaffSectionAssignment[]
+  tables            Table[]
+  timeSlots         TimeSlot[]
+
+  @@index([locationId])
+  @@index([name, locationId]) // Unique per location
+  @@unique([name, locationId])
+}
+
+model Reservation {
+  id            String           @id @default(cuid())
+  userId        String
+  locationId    String
+  date          DateTime         // Date of reservation
+  sans          String           // Time slot (e.g., "21:00", "22:00")
+  guestCount    Int
+  sectionId     String
+  tableId       String?          // Optional - specific table selected by customer
+  status        ReservationStatus @default(pending)
+  paymentStatus PaymentStatus    @default(unpaid)
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  location    Location    @relation(fields: [locationId], references: [id])
+  section     Section     @relation(fields: [sectionId], references: [id])
+  table       Table?      @relation(fields: [tableId], references: [id], onDelete: SetNull)
+  payment     Payment?
+  pricingRule PricingRule? @relation(fields: [pricingRuleId], references: [id])
+  pricingRuleId String?
+
+  @@index([userId])
+  @@index([locationId])
+  @@index([date, sans])
+  @@index([sectionId])
+  @@index([tableId])
+  @@index([status])
+  @@index([paymentStatus])
+}
+
+model PricingRule {
+  id                 String    @id @default(cuid())
+  sectionId          String
+  dayOfWeek          Int[]     // Array of day numbers: [0,1,2,3,4,5,6] for Sunday-Saturday
+  specificDate       DateTime? // If set, applies only to this date (takes priority over dayOfWeek)
+  sans               String?   // Time slot (e.g., "20:00", "21:00"). If null, applies to all time slots
+  minReservePerPerson Float    // Minimum reservation fee per person (cover charge)
+  minOrderPerPerson  Float     // Minimum order amount per person
+  isActive           Boolean   @default(true)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  section      Section       @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  reservations Reservation[]
+
+  @@index([sectionId])
+  @@index([sectionId, specificDate])
+  @@index([sectionId, sans])
+  @@index([isActive])
+}
+
+model Event {
+  id            String   @id @default(cuid())
+  name          String
+  heroTitle     String?
+  heroSubtitle  String?
+  imageUrl      String?
+  ctaLabel      String?
+  ctaHref       String?
+  date          DateTime
+  djName        String?
+  popularity    Int      @default(1) // 1-5 scale
+  multiplier    Float    @default(1.0)
+  description   String?
+  // Event program timeline (JSON array: [{time: "19:00", title: "...", description: "..."}])
+  programItems  String?   @default("[]") // JSON string array
+  // Pricing display
+  startingPrice Float?
+  priceLabel    String?  @default("تومان به ازای هر نفر")
+  fullDetailsLink String? // Optional link to full event details page
+  // Event pricing - additional price per person that gets added to section pricing
+  pricePerPerson Float?
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([date])
+  @@index([isActive])
+}
+
+model Payment {
+  id            String        @id @default(cuid())
+  reservationId String        @unique
+  amount        Float
+  coverCharge   Float
+  minSpend      Float
+  status        PaymentStatus @default(unpaid)
+  transactionId String?
+  gatewayResponse Json?       // Store gateway response
+  paidAt        DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  reservation Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+
+  @@index([reservationId])
+  @@index([status])
+  @@index([transactionId])
+}
+
+model SMSLog {
+  id        String   @id @default(cuid())
+  phone     String
+  message   String
+  status    String   // "sent", "failed", "pending"
+  error     String?
+  sentAt    DateTime @default(now())
+
+  @@index([phone])
+  @@index([sentAt])
+}
+
+model SectionClosure {
+  id        String   @id @default(cuid())
+  sectionId String
+  date      DateTime
+  sans      String?  // If null, entire day is closed
+  reason    String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  section Section @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+
+  @@index([sectionId, date])
+  @@index([date])
+}
+
+model CustomerClub {
+  id             String    @id @default(cuid())
+  userId         String    @unique
+  bookingCount   Int       @default(0)
+  lastBookingDate DateTime?
+  totalSpent     Float     @default(0)
+  feedback       String?
+  rating         Int?      // 1-5
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model AppSettings {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  value       Json     // JSON value for flexible settings storage
+  description String?
+  updatedAt   DateTime @updatedAt
+
+  @@index([key])
+}
+
+model StaffSectionAssignment {
+  id         String   @id @default(cuid())
+  staffId    String
+  sectionId  String
+  assignedAt DateTime @default(now())
+  assignedBy String?   // User ID of admin who assigned
+
+  staff   User     @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  section Section  @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+
+  @@unique([staffId, sectionId])
+  @@index([staffId])
+  @@index([sectionId])
+}
+
+model Table {
+  id           String   @id @default(cuid())
+  sectionId    String
+  name         String   // e.g., "Table 1", "Table A-5", "میز VIP 1"
+  displayName  String?  // Optional custom display name for frontend
+  capacity     Int      // Number of seats (base capacity)
+  maxCapacity  Int?     // Maximum capacity with additional chairs (optional, defaults to capacity)
+  tableType    String   // "round", "square", "rectangular"
+  x            Float    // Position in section floor plan
+  y            Float
+  width        Float?   // For rectangular/square tables
+  height       Float?   // For rectangular/square tables
+  radius       Float?   // For round tables
+  rotation     Float    @default(0)
+  isActive     Boolean  @default(true)
+  floorPlanData Json?   // Additional floor plan element data
+  
+  // Reservation analytics (for tracking reservation-based revenue)
+  totalRevenue Float    @default(0) // Total revenue from reservations at this table
+  totalReservations Int  @default(0) // Total number of reservations at this table
+  
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  section      Section       @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  reservations Reservation[]
+
+  @@index([sectionId])
+  @@index([sectionId, isActive])
+  @@index([name, sectionId]) // For quick lookup by name within section
+}
+
+model TimeSlot {
+  id          String    @id @default(cuid())
+  locationId  String?   // If null, applies to all locations
+  sectionId   String?   // If null, applies to all sections in location
+  date        DateTime? // If null, default time slot for all days
+  sans        String    // Time string like "20:00", "21:00"
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  location Location? @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  section  Section?  @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+
+  @@index([locationId, date])
+  @@index([sectionId, date])
+  @@index([date])
+  @@index([isActive])
+  @@index([locationId, sectionId, date, sans])
+}
