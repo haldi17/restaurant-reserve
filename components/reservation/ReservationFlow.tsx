@@ -17,8 +17,9 @@ import { useAuth } from "@/hooks/useAuth"
 import { format } from "date-fns-jalali"
 import { faIR } from "date-fns-jalali/locale"
 import { TableSelector } from "./TableSelector"
+import { FloorPlanViewer } from "./FloorPlanViewer"
 
-type Step = "location" | "datetime" | "section" | "gueststable" | "confirm"
+type Step = "location" | "date" | "section" | "datetime" | "gueststable" | "confirm"
 
 export function ReservationFlow() {
   const router = useRouter()
@@ -34,10 +35,10 @@ export function ReservationFlow() {
     searchParams?.get("guests") ? parseInt(searchParams.get("guests")!) : 2
   )
 
-  // Auto-advance to datetime step if params are provided
+  // Auto-advance to date step if params are provided
   useEffect(() => {
     if (selectedDate && selectedSans) {
-      setStep("datetime")
+      setStep("date")
     }
   }, [])
   const [selectedSectionId, setSelectedSectionId] = useState<string>("")
@@ -45,34 +46,52 @@ export function ReservationFlow() {
   const [name, setName] = useState<string>(user?.name || "")
   const [isTransitioning, setIsTransitioning] = useState(false)
 
-  // Fetch available time slots dynamically with availability info
-  const { data: timeSlotsData } = useQuery({
-    queryKey: ["time-slots", selectedDate, selectedLocationId, selectedSectionId],
-    queryFn: async () => {
-      if (!selectedDate) return { timeSlots: [], timeSlotsWithAvailability: [] }
-      const params = new URLSearchParams()
-      params.append("date", selectedDate.toISOString())
-      if (selectedLocationId) params.append("locationId", selectedLocationId)
-      if (selectedSectionId) params.append("sectionId", selectedSectionId)
-      const response = await axios.get(`/api/time-slots?${params.toString()}`)
-      return {
-        timeSlots: response.data.timeSlots || [],
-        timeSlotsWithAvailability: response.data.timeSlotsWithAvailability || []
-      }
-    },
-    enabled: !!selectedDate,
-  })
-
-  const timeSlots = timeSlotsData?.timeSlots || []
-  const timeSlotsWithAvailability = timeSlotsData?.timeSlotsWithAvailability || []
-
-  // Fetch locations
+  // Fetch locations first (needed for time slots query)
   const { data: locationsData } = useQuery({
     queryKey: ["locations"],
     queryFn: async () => {
       const response = await axios.get("/api/locations?active=1")
       return response.data.locations || []
     },
+  })
+
+  // Fetch available time slots dynamically with availability info
+  // REQUIRES sectionId because closures are section-specific
+  const { data: timeSlotsData, isLoading: isLoadingTimeSlots } = useQuery({
+    queryKey: ["time-slots", selectedDate?.toISOString(), selectedLocationId, selectedSectionId],
+    queryFn: async () => {
+      if (!selectedDate || !selectedLocationId || !selectedSectionId) {
+        return { timeSlots: [], timeSlotsWithAvailability: [] }
+      }
+      
+      const params = new URLSearchParams()
+      params.append("date", selectedDate.toISOString())
+      params.append("locationId", selectedLocationId)
+      params.append("sectionId", selectedSectionId)
+      const response = await axios.get(`/api/time-slots?${params.toString()}`)
+      return {
+        timeSlots: response.data.timeSlots || [],
+        timeSlotsWithAvailability: response.data.timeSlotsWithAvailability || []
+      }
+    },
+    enabled: !!selectedDate && !!selectedLocationId && !!selectedSectionId, // Require date, location, AND section
+  })
+
+  // Filter to only show available slots (not closed)
+  const timeSlotsWithAvailability = (timeSlotsData?.timeSlotsWithAvailability || []).filter(
+    (slot: any) => slot.isAvailable && !slot.isClosed
+  )
+  const timeSlots = timeSlotsWithAvailability.map((slot: any) => slot.sans)
+
+  // Fetch location floor plan (for section selection step)
+  const { data: locationFloorPlanData } = useQuery({
+    queryKey: ["location-floor-plan", selectedLocationId],
+    queryFn: async () => {
+      if (!selectedLocationId) return null
+      const response = await axios.get(`/api/locations/${selectedLocationId}`)
+      return response.data.location?.floorPlan || null
+    },
+    enabled: !!selectedLocationId,
   })
 
   // Fetch sections for selected location
@@ -198,10 +217,12 @@ export function ReservationFlow() {
     setIsTransitioning(true)
     setTimeout(() => {
       if (step === "location" && selectedLocationId) {
-        setStep("datetime")
-      } else if (step === "datetime" && selectedDate && selectedSans) {
+        setStep("date")
+      } else if (step === "date" && selectedDate) {
         setStep("section")
       } else if (step === "section" && selectedSectionId) {
+        setStep("datetime")
+      } else if (step === "datetime" && selectedDate && selectedSans) {
         setStep("gueststable")
       } else if (step === "gueststable" && guestCount > 0) {
         setStep("confirm")
@@ -213,12 +234,14 @@ export function ReservationFlow() {
   const handleBack = () => {
     setIsTransitioning(true)
     setTimeout(() => {
-      if (step === "datetime") {
+      if (step === "date") {
         setStep("location")
       } else if (step === "section") {
-        setStep("datetime")
-      } else if (step === "gueststable") {
+        setStep("date")
+      } else if (step === "datetime") {
         setStep("section")
+      } else if (step === "gueststable") {
+        setStep("datetime")
       } else if (step === "confirm") {
         setStep("gueststable")
       }
@@ -242,8 +265,8 @@ export function ReservationFlow() {
       )
     },
     { 
-      id: "datetime", 
-      label: "تاریخ و زمان",
+      id: "date", 
+      label: "تاریخ",
       icon: (
         <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
@@ -256,6 +279,15 @@ export function ReservationFlow() {
       icon: (
         <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
+        </svg>
+      )
+    },
+    { 
+      id: "datetime", 
+      label: "سانس",
+      icon: (
+        <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
         </svg>
       )
     },
@@ -299,12 +331,12 @@ export function ReservationFlow() {
           {/* Main Card */}
           <Card variant="glass" className="glass-premium shadow-luxury animate-scale-in">
           <CardHeader className="border-b border-white/10 pb-8">
-            <CardTitle className="text-center">
+            <div className="text-center">
               <h1 className="h1-persian text-gradient-luxury mb-2 animate-pulse-glow">
                 رزرو میز
               </h1>
               <p className="body text-slate-400 mt-2">تجربه‌ای لوکس و منحصر به فرد</p>
-            </CardTitle>
+            </div>
           </CardHeader>
           
           <CardContent className="p-8 lg:p-12">
@@ -359,12 +391,12 @@ export function ReservationFlow() {
               )}
 
 
-              {/* Step 2: Date & Time Selection (Combined) */}
-              {step === "datetime" && (
+              {/* Step 2: Date Selection */}
+              {step === "date" && (
                 <div className="space-y-8 animate-slide-in-right">
                   <div className="text-center">
-                    <h3 className="h2-persian text-slate-100 mb-3">انتخاب تاریخ و زمان</h3>
-                    <p className="body-large text-slate-400">تاریخ و سانس مورد نظر خود را انتخاب کنید</p>
+                    <h3 className="h2-persian text-slate-100 mb-3">انتخاب تاریخ</h3>
+                    <p className="body-large text-slate-400">تاریخ مورد نظر خود را انتخاب کنید</p>
                   </div>
 
                   {/* Date Selection */}
@@ -389,80 +421,178 @@ export function ReservationFlow() {
                     )}
                   </div>
 
-                  {/* Time Slot Selection */}
-                  {selectedDate && (
-                    <div className="space-y-4">
-                      <Label className="text-slate-300 text-lg">سانس *</Label>
-                      {timeSlots.length === 0 ? (
-                        <div className="text-center py-8 text-slate-500">
-                          <p>سانسی برای این تاریخ در دسترس نیست</p>
+                  <div className="flex gap-4">
+                    <Button 
+                      variant="outline" 
+                      onClick={handleBack} 
+                      className="flex-1 h-14"
+                    >
+                      بازگشت
+                    </Button>
+                    <Button
+                      onClick={handleNext}
+                      disabled={!selectedDate}
+                      className="flex-1 h-14 shadow-bronze-premium"
+                      size="lg"
+                    >
+                      ادامه
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {/* Step 3: Section Selection (with floor plan) */}
+              {step === "section" && selectedDate && (
+                <div className="space-y-8 animate-slide-in-right">
+                  <div className="text-center">
+                    <h3 className="h2-persian text-slate-100 mb-3">انتخاب سکشن</h3>
+                    <p className="body-large text-slate-400">سکشن مورد نظر خود را بر اساس نوع دید و نقشه انتخاب کنید</p>
+                  </div>
+
+                  {/* Floor Plan Viewer */}
+                  {locationFloorPlanData && (
+                    <Card variant="glass" className="border-2 border-slate-700">
+                      <CardContent className="p-6">
+                        <FloorPlanViewer
+                          data={locationFloorPlanData}
+                          selectedSectionId={selectedSectionId}
+                          onSectionSelect={setSelectedSectionId}
+                          sections={sectionsData || []}
+                          className="w-full h-[400px]"
+                        />
+                      </CardContent>
+                    </Card>
+                  )}
+
+                  {/* Section List */}
+                  <div className="grid grid-cols-1 gap-4">
+                    {sectionsData?.map((section: any, index: number) => (
+                      <button
+                        key={section.id}
+                        onClick={() => setSelectedSectionId(section.id)}
+                        className={cn(
+                          "group relative rounded-2xl border-2 p-6 text-right transition-all duration-300 hover:-translate-y-1 overflow-hidden",
+                          {
+                            "bg-gradient-bronze/20 border-bronze-500 shadow-bronze-premium scale-[1.02]": selectedSectionId === section.id,
+                            "bg-dark-200/50 border-slate-700 hover:border-bronze-500/50 hover:shadow-elevation-4": selectedSectionId !== section.id,
+                          }
+                        )}
+                        style={{ animationDelay: `${index * 100}ms` }}
+                      >
+                        {selectedSectionId === section.id && (
+                          <div className="absolute inset-0 bg-gradient-to-br from-bronze-500/10 to-transparent" />
+                        )}
+                        <div className="relative flex items-start justify-between">
+                          <div className="flex-1">
+                            <div className="flex items-center gap-3 mb-3">
+                              <h4 className="h3 font-heading font-bold text-slate-100">
+                                سکشن {section.name}
+                              </h4>
+                              {section.viewType && (
+                                <Badge variant="outline" size="sm" className="border-bronze-500/50 text-bronze-300">
+                                  {section.viewType}
+                                </Badge>
+                              )}
+                            </div>
+                            {section.description && (
+                              <p className="body text-slate-400 mb-4">{section.description}</p>
+                            )}
+                          </div>
+                          {selectedSectionId === section.id && (
+                            <div className="w-10 h-10 rounded-full bg-gradient-bronze flex items-center justify-center shadow-bronze-premium animate-scale-in-bounce">
+                              <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+                              </svg>
+                            </div>
+                          )}
                         </div>
-                      ) : (
-                        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-                          {timeSlotsWithAvailability.length > 0 ? (
-                            timeSlotsWithAvailability.map((slot: any, index: number) => {
-                              const isClosed = slot.isClosed || !slot.isAvailable
-                              return (
-                                <button
-                                  key={slot.sans}
-                                  onClick={() => {
-                                    if (!isClosed) {
-                                      setSelectedSans(slot.sans)
-                                    }
-                                  }}
-                                  disabled={isClosed}
-                                  title={isClosed ? slot.reason || "این سانس بسته است" : undefined}
-                                  className={cn(
-                                    "group relative rounded-2xl border-2 p-6 transition-all duration-300 font-heading font-bold text-xl overflow-hidden",
-                                    {
-                                      "bg-gradient-bronze border-bronze-400 text-white shadow-bronze-premium scale-105 z-10": selectedSans === slot.sans && !isClosed,
-                                      "bg-dark-200/50 border-slate-700 text-slate-300 hover:border-bronze-500/50 hover:bg-dark-200 hover:scale-102": selectedSans !== slot.sans && !isClosed,
-                                      "bg-dark-300/30 border-red-500/30 text-red-400/60 opacity-60 cursor-not-allowed": isClosed,
-                                    }
-                                  )}
-                                  style={{ animationDelay: `${index * 50}ms` }}
-                                >
-                                  {selectedSans === slot.sans && !isClosed && (
-                                    <div className="absolute inset-0 bg-gradient-to-br from-bronze-500/20 to-transparent animate-gradient" />
-                                  )}
-                                  <span className={cn("relative z-10", {
-                                    "line-through": isClosed
-                                  })}>
-                                    {slot.sans}
-                                  </span>
-                                  {isClosed && (
-                                    <span className="absolute top-1 left-1 text-xs text-red-400">
-                                      بسته
-                                    </span>
-                                  )}
-                                </button>
-                              )
-                            })
-                          ) : (
-                            timeSlots.map((sans: string, index: number) => (
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex gap-4">
+                    <Button variant="outline" onClick={handleBack} className="flex-1 h-14">
+                      بازگشت
+                    </Button>
+                    <Button
+                      onClick={handleNext}
+                      disabled={!selectedSectionId}
+                      className="flex-1 h-14 shadow-bronze-premium"
+                      size="lg"
+                    >
+                      ادامه
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {/* Step 4: Time Slot Selection */}
+              {step === "datetime" && selectedDate && selectedSectionId && (
+                <div className="space-y-8 animate-slide-in-right">
+                  <div className="text-center">
+                    <h3 className="h2-persian text-slate-100 mb-3">انتخاب سانس</h3>
+                    <p className="body-large text-slate-400">سانس مورد نظر خود را انتخاب کنید</p>
+                  </div>
+
+                  {/* Time Slot Selection */}
+                  <div className="space-y-4">
+                    <Label className="text-slate-300 text-lg">سانس *</Label>
+                    {isLoadingTimeSlots ? (
+                      <div className="text-center py-8 text-slate-500">
+                        <p>در حال بارگذاری سانس‌ها...</p>
+                      </div>
+                    ) : timeSlots.length === 0 && timeSlotsWithAvailability.length === 0 ? (
+                      <div className="text-center py-8 text-slate-500">
+                        <p>سانسی برای این تاریخ و سکشن در دسترس نیست</p>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+                        {timeSlotsWithAvailability.length > 0 ? (
+                          timeSlotsWithAvailability
+                            .filter((slot: any) => slot.isAvailable && !slot.isClosed) // Only show available slots
+                            .map((slot: any, index: number) => (
                               <button
-                                key={sans}
-                                onClick={() => setSelectedSans(sans)}
+                                key={slot.sans}
+                                onClick={() => setSelectedSans(slot.sans)}
                                 className={cn(
                                   "group relative rounded-2xl border-2 p-6 transition-all duration-300 font-heading font-bold text-xl overflow-hidden",
                                   {
-                                    "bg-gradient-bronze border-bronze-400 text-white shadow-bronze-premium scale-105 z-10": selectedSans === sans,
-                                    "bg-dark-200/50 border-slate-700 text-slate-300 hover:border-bronze-500/50 hover:bg-dark-200 hover:scale-102": selectedSans !== sans,
+                                    "bg-gradient-bronze border-bronze-400 text-white shadow-bronze-premium scale-105 z-10": selectedSans === slot.sans,
+                                    "bg-dark-200/50 border-slate-700 text-slate-300 hover:border-bronze-500/50 hover:bg-dark-200 hover:scale-102": selectedSans !== slot.sans,
                                   }
                                 )}
                                 style={{ animationDelay: `${index * 50}ms` }}
                               >
-                                {selectedSans === sans && (
+                                {selectedSans === slot.sans && (
                                   <div className="absolute inset-0 bg-gradient-to-br from-bronze-500/20 to-transparent animate-gradient" />
                                 )}
-                                <span className="relative z-10">{sans}</span>
+                                <span className="relative z-10">{slot.sans}</span>
                               </button>
                             ))
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  )}
+                        ) : (
+                          timeSlots.map((sans: string, index: number) => (
+                            <button
+                              key={sans}
+                              onClick={() => setSelectedSans(sans)}
+                              className={cn(
+                                "group relative rounded-2xl border-2 p-6 transition-all duration-300 font-heading font-bold text-xl overflow-hidden",
+                                {
+                                  "bg-gradient-bronze border-bronze-400 text-white shadow-bronze-premium scale-105 z-10": selectedSans === sans,
+                                  "bg-dark-200/50 border-slate-700 text-slate-300 hover:border-bronze-500/50 hover:bg-dark-200 hover:scale-102": selectedSans !== sans,
+                                }
+                              )}
+                              style={{ animationDelay: `${index * 50}ms` }}
+                            >
+                              {selectedSans === sans && (
+                                <div className="absolute inset-0 bg-gradient-to-br from-bronze-500/20 to-transparent animate-gradient" />
+                              )}
+                              <span className="relative z-10">{sans}</span>
+                            </button>
+                          ))
+                        )}
+                      </div>
+                    )}
+                  </div>
 
                   <div className="flex gap-4">
                     <Button 
@@ -474,7 +604,7 @@ export function ReservationFlow() {
                     </Button>
                     <Button
                       onClick={handleNext}
-                      disabled={!selectedDate || !selectedSans}
+                      disabled={!selectedSans}
                       className="flex-1 h-14 shadow-bronze-premium"
                       size="lg"
                     >
@@ -484,48 +614,66 @@ export function ReservationFlow() {
                 </div>
               )}
 
-              {/* Step 3: Section Selection */}
-              {step === "section" && (
+              {/* Step 5: Guests & Table Selection (Combined) */}
+              {step === "gueststable" && selectedSectionId && selectedDate && selectedSans && (
                 <div className="space-y-8 animate-slide-in-right">
                   <div className="text-center">
-                    <h3 className="h2-persian text-slate-100 mb-3">تعداد مهمان</h3>
-                    <p className="body-large text-slate-400">تعداد نفرات را مشخص کنید</p>
+                    <h3 className="h2-persian text-slate-100 mb-3">تعداد مهمان و انتخاب میز</h3>
+                    <p className="body-large text-slate-400">تعداد نفرات را مشخص و در صورت تمایل میز انتخاب کنید</p>
                   </div>
 
-                  <div className="flex items-center justify-center gap-8">
-                    <Button
-                      variant="outline"
-                      size="xl"
-                      onClick={() => setGuestCount(Math.max(1, guestCount - 1))}
-                      className="w-20 h-20 rounded-2xl text-3xl font-bold hover:scale-110 transition-transform"
-                    >
-                      −
-                    </Button>
-                    
-                    <div className="text-center">
-                      <div className="glass-light rounded-3xl border-2 border-bronze-500/30 p-8 min-w-[200px]">
-                        <Input
-                          type="number"
-                          value={guestCount}
-                          onChange={(e) =>
-                            setGuestCount(Math.max(1, parseInt(e.target.value) || 1))
-                          }
-                          min={1}
-                          className="text-center text-5xl font-heading font-bold h-auto border-0 bg-transparent p-0"
-                        />
-                        <p className="body-large text-slate-400 mt-2">نفر</p>
+                  {/* Guest Count */}
+                  <div className="space-y-4">
+                    <Label className="text-slate-300 text-lg">تعداد مهمان *</Label>
+                    <div className="flex items-center justify-center gap-8">
+                      <Button
+                        variant="outline"
+                        size="xl"
+                        onClick={() => setGuestCount(Math.max(1, guestCount - 1))}
+                        className="w-20 h-20 rounded-2xl text-3xl font-bold hover:scale-110 transition-transform"
+                      >
+                        −
+                      </Button>
+                      
+                      <div className="text-center">
+                        <div className="glass-light rounded-3xl border-2 border-bronze-500/30 p-8 min-w-[200px]">
+                          <Input
+                            type="number"
+                            value={guestCount}
+                            onChange={(e) =>
+                              setGuestCount(Math.max(1, parseInt(e.target.value) || 1))
+                            }
+                            min={1}
+                            className="text-center text-5xl font-heading font-bold h-auto border-0 bg-transparent p-0"
+                          />
+                          <p className="body-large text-slate-400 mt-2">نفر</p>
+                        </div>
                       </div>
-                    </div>
 
-                    <Button
-                      variant="outline"
-                      size="xl"
-                      onClick={() => setGuestCount(guestCount + 1)}
-                      className="w-20 h-20 rounded-2xl text-3xl font-bold hover:scale-110 transition-transform"
-                    >
-                      +
-                    </Button>
+                      <Button
+                        variant="outline"
+                        size="xl"
+                        onClick={() => setGuestCount(guestCount + 1)}
+                        className="w-20 h-20 rounded-2xl text-3xl font-bold hover:scale-110 transition-transform"
+                      >
+                        +
+                      </Button>
+                    </div>
                   </div>
+
+                  {/* Table Selection */}
+                  {sectionFloorPlanData && sectionFloorPlanData.tables && sectionFloorPlanData.tables.length > 0 && (
+                    <div className="space-y-4">
+                      <Label className="text-slate-300 text-lg">انتخاب میز (اختیاری)</Label>
+                      <TableSelector
+                        floorPlanData={sectionFloorPlanData.sectionFloorPlan}
+                        tables={sectionFloorPlanData.tables}
+                        selectedTableId={selectedTableId}
+                        onTableSelect={setSelectedTableId}
+                        guestCount={guestCount}
+                      />
+                    </div>
+                  )}
 
                   {priceData && (
                     <Card variant="outlined" className="border-bronze-500/30 glass-light animate-scale-in-bounce">
@@ -579,205 +727,6 @@ export function ReservationFlow() {
                       بازگشت
                     </Button>
                     <Button onClick={handleNext} className="flex-1 h-14 shadow-bronze-premium" size="lg">
-                      ادامه
-                    </Button>
-                  </div>
-                </div>
-              )}
-
-              {/* Step 3: Section Selection */}
-              {step === "section" && (
-                <div className="space-y-8 animate-slide-in-right">
-                  <div className="text-center">
-                    <h3 className="h2-persian text-slate-100 mb-3">انتخاب سکشن</h3>
-                    <p className="body-large text-slate-400">سکشن مورد نظر خود را بر اساس نوع دید انتخاب کنید</p>
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-4">
-                    {sectionsData?.map((section: any, index: number) => (
-                      <button
-                        key={section.id}
-                        onClick={() => setSelectedSectionId(section.id)}
-                        className={cn(
-                          "group relative rounded-2xl border-2 p-6 text-right transition-all duration-300 hover:-translate-y-1 overflow-hidden",
-                          {
-                            "bg-gradient-bronze/20 border-bronze-500 shadow-bronze-premium scale-[1.02]": selectedSectionId === section.id,
-                            "bg-dark-200/50 border-slate-700 hover:border-bronze-500/50 hover:shadow-elevation-4": selectedSectionId !== section.id,
-                          }
-                        )}
-                        style={{ animationDelay: `${index * 100}ms` }}
-                      >
-                        {selectedSectionId === section.id && (
-                          <div className="absolute inset-0 bg-gradient-to-br from-bronze-500/10 to-transparent" />
-                        )}
-                        <div className="relative flex items-start justify-between">
-                          <div className="flex-1">
-                            <div className="flex items-center gap-3 mb-3">
-                              <h4 className="h3 font-heading font-bold text-slate-100">
-                                سکشن {section.name}
-                              </h4>
-                              {section.viewType && (
-                                <Badge variant="outline" size="sm" className="border-bronze-500/50 text-bronze-300">
-                                  {section.viewType}
-                                </Badge>
-                              )}
-                            </div>
-                            <p className="body text-slate-400 mb-4">{section.viewType}</p>
-                            {capacityData && (
-                              <Badge variant="blue" style="subtle" size="sm">
-                                ظرفیت باقیمانده: {capacityData.availableCapacity}
-                              </Badge>
-                            )}
-                          </div>
-                          {selectedSectionId === section.id && (
-                            <div className="w-10 h-10 rounded-full bg-gradient-bronze flex items-center justify-center shadow-bronze-premium animate-scale-in-bounce">
-                              <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
-                              </svg>
-                            </div>
-                          )}
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="flex gap-4">
-                    <Button variant="outline" onClick={handleBack} className="flex-1 h-14">
-                      بازگشت
-                    </Button>
-                    <Button
-                      onClick={handleNext}
-                      disabled={!selectedSectionId}
-                      className="flex-1 h-14 shadow-bronze-premium"
-                      size="lg"
-                    >
-                      ادامه
-                    </Button>
-                  </div>
-                </div>
-              )}
-
-              {/* Step 4: Guests & Table Selection (Combined) */}
-              {step === "gueststable" && selectedSectionId && selectedDate && selectedSans && (
-                <div className="space-y-8 animate-slide-in-right">
-                  <div className="text-center">
-                    <h3 className="h2-persian text-slate-100 mb-3">تعداد مهمان و انتخاب میز</h3>
-                    <p className="body-large text-slate-400">تعداد نفرات را مشخص و در صورت تمایل میز انتخاب کنید</p>
-                  </div>
-
-                  {/* Guest Count */}
-                  <div className="space-y-4">
-                    <Label className="text-slate-300 text-lg">تعداد مهمان *</Label>
-                    <div className="flex items-center justify-center gap-8">
-                      <Button
-                        variant="outline"
-                        size="xl"
-                        onClick={() => setGuestCount(Math.max(1, guestCount - 1))}
-                        className="w-20 h-20 rounded-2xl text-3xl font-bold hover:scale-110 transition-transform"
-                      >
-                        −
-                      </Button>
-                      
-                      <div className="text-center">
-                        <div className="glass-light rounded-3xl border-2 border-bronze-500/30 p-8 min-w-[200px]">
-                          <Input
-                            type="number"
-                            value={guestCount}
-                            onChange={(e) =>
-                              setGuestCount(Math.max(1, parseInt(e.target.value) || 1))
-                            }
-                            min={1}
-                            className="text-center text-5xl font-heading font-bold h-auto border-0 bg-transparent p-0"
-                          />
-                          <p className="body-large text-slate-400 mt-2">نفر</p>
-                        </div>
-                      </div>
-
-                      <Button
-                        variant="outline"
-                        size="xl"
-                        onClick={() => setGuestCount(guestCount + 1)}
-                        className="w-20 h-20 rounded-2xl text-3xl font-bold hover:scale-110 transition-transform"
-                      >
-                        +
-                      </Button>
-                    </div>
-                  </div>
-
-                  {/* Price Preview */}
-                  {priceData && (
-                    <Card variant="outlined" className="border-bronze-500/30 glass-light animate-scale-in-bounce">
-                      <CardContent className="p-6">
-                        <div className="space-y-4">
-                          <div className="flex justify-between items-center">
-                            <span className="body text-slate-400">حداقل رزرو به ازای هر نفر</span>
-                            <span className="h4 font-heading font-semibold text-slate-200">
-                              {priceData.minReservePerPerson.toLocaleString()} تومان
-                            </span>
-                          </div>
-                          <div className="flex justify-between items-center">
-                            <span className="body text-slate-400">
-                              حداقل سفارش به ازای هر نفر
-                            </span>
-                            <span className="h4 font-heading font-semibold text-slate-200">
-                              {priceData.minOrderPerPerson.toLocaleString()} تومان
-                            </span>
-                          </div>
-                          <div className="h-px bg-gradient-to-l from-transparent via-bronze-500/30 to-transparent" />
-                          <div className="flex justify-between items-center">
-                            <span className="body text-slate-400">قیمت پایه به ازای هر نفر</span>
-                            <span className="h3 font-heading font-bold text-gradient-bronze">
-                              {priceData.basePerPerson.toLocaleString()} تومان
-                            </span>
-                          </div>
-                          {priceData.eventPricePerPerson && (
-                            <>
-                              <div className="flex justify-between items-center">
-                                <span className="body text-slate-400">قیمت رویداد به ازای هر نفر</span>
-                                <span className="h4 font-heading font-semibold text-blue-400">
-                                  {priceData.eventPricePerPerson.toLocaleString()} تومان
-                                </span>
-                              </div>
-                              <div className="h-px bg-gradient-to-l from-transparent via-blue-500/30 to-transparent" />
-                            </>
-                          )}
-                          <div className="flex justify-between items-center pt-2 border-t border-bronze-500/30">
-                            <span className="h4 font-heading font-bold text-slate-100">جمع کل</span>
-                            <span className="h2 font-heading font-bold text-gradient-bronze">
-                              {priceData.finalAmount.toLocaleString()} تومان
-                            </span>
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  )}
-
-                  {/* Table Selection */}
-                  <div className="space-y-4">
-                    <Label className="text-slate-300 text-lg">انتخاب میز (اختیاری)</Label>
-                    <TableSelector
-                      sectionId={selectedSectionId}
-                      selectedDate={selectedDate}
-                      selectedSans={selectedSans}
-                      guestCount={guestCount}
-                      selectedTableId={selectedTableId}
-                      onTableSelect={setSelectedTableId}
-                      onSkip={() => {
-                        setSelectedTableId(null)
-                      }}
-                    />
-                  </div>
-
-                  <div className="flex gap-4">
-                    <Button variant="outline" onClick={handleBack} className="flex-1 h-14">
-                      بازگشت
-                    </Button>
-                    <Button
-                      onClick={handleNext}
-                      disabled={guestCount < 1}
-                      className="flex-1 h-14 shadow-bronze-premium"
-                      size="lg"
-                    >
                       ادامه
                     </Button>
                   </div>

@@ -4,6 +4,38 @@ import { getAuthToken } from "@/lib/auth/middleware"
 import { verifyToken } from "@/lib/auth/jwt"
 import { LocationType } from "@prisma/client"
 
+export async function GET(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await params
+    
+    const location = await prisma.location.findUnique({
+      where: { id },
+      include: {
+        sections: {
+          where: { isActive: true },
+        },
+      },
+    })
+
+    if (!location) {
+      return NextResponse.json(
+        { error: "مکان یافت نشد" },
+        { status: 404 }
+      )
+    }
+
+    return NextResponse.json({ location })
+  } catch (error: any) {
+    return NextResponse.json(
+      { error: error.message || "خطا در دریافت مکان" },
+      { status: 500 }
+    )
+  }
+}
+
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }

@@ -34,8 +34,9 @@ export async function GET(request: NextRequest) {
     const isAdmin = token ? verifyToken(token)?.role === "admin" : false
 
     if (isAdmin) {
-      // If date and sectionId are provided, return resolved slots with availability (respects closures)
-      if (dateParam && sectionId) {
+      // If date and locationId are provided, return resolved slots with availability (respects closures)
+      // This generates slots from opening hours and includes database slots
+      if (dateParam && locationId) {
         const date = new Date(dateParam)
         const timeSlotsWithAvailability = await resolveTimeSlotsWithAvailability({
           date,

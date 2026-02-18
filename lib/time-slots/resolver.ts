@@ -30,12 +30,17 @@ export async function resolveTimeSlotsWithAvailability(
   // Get closure information if we have a section
   const closures: Array<{ sans: string | null; reason: string | null }> = []
   if (sectionId) {
+    const startOfDay = new Date(date)
+    startOfDay.setHours(0, 0, 0, 0)
+    const endOfDay = new Date(date)
+    endOfDay.setHours(23, 59, 59, 999)
+    
     const closureRecords = await prisma.sectionClosure.findMany({
       where: {
         sectionId,
         date: {
-          gte: new Date(date.setHours(0, 0, 0, 0)),
-          lt: new Date(date.setHours(23, 59, 59, 999)),
+          gte: startOfDay,
+          lte: endOfDay,
         },
       },
       select: { sans: true, reason: true },
@@ -85,8 +90,16 @@ export async function resolveTimeSlotsWithAvailability(
         OR: [
           {
             date: {
-              gte: new Date(date.setHours(0, 0, 0, 0)),
-              lt: new Date(date.setHours(23, 59, 59, 999)),
+              gte: (() => {
+                const d = new Date(date)
+                d.setHours(0, 0, 0, 0)
+                return d
+              })(),
+              lte: (() => {
+                const d = new Date(date)
+                d.setHours(23, 59, 59, 999)
+                return d
+              })(),
             },
           },
           { date: null },

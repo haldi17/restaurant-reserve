@@ -282,6 +282,11 @@ export default function AdminTimeSlotsPage() {
 
     // Add other database slots that aren't generated (manual custom slots)
     dbTimeSlots.forEach((slot: TimeSlot) => {
+      // Skip slots without a valid sans value
+      if (!slot.sans || typeof slot.sans !== "string") {
+        return
+      }
+      
       const key = slot.sans
       const slotIsClosed = isDayClosed || closedSlotsMap.has(slot.sans)
       const slotClosureId = closedSlotsMap.get(slot.sans) || (isDayClosed ? fullDayClosure?.id : undefined)
@@ -303,12 +308,15 @@ export default function AdminTimeSlotsPage() {
       }
     })
 
-    // Convert to array and sort
-    return Array.from(slotsMap.values()).sort((a, b) => {
-      const [aHour, aMin] = a.sans.split(":").map(Number)
-      const [bHour, bMin] = b.sans.split(":").map(Number)
-      return aHour * 60 + aMin - (bHour * 60 + bMin)
-    })
+    // Convert to array, filter out invalid slots, and sort
+    return Array.from(slotsMap.values())
+      .filter((slot) => slot.sans && typeof slot.sans === "string" && slot.sans.includes(":"))
+      .sort((a, b) => {
+        if (!a.sans || !b.sans) return 0
+        const [aHour, aMin] = a.sans.split(":").map(Number)
+        const [bHour, bMin] = b.sans.split(":").map(Number)
+        return aHour * 60 + aMin - (bHour * 60 + bMin)
+      })
   }, [generatedSlots, dbTimeSlots, selectedLocation, filterLocationId, filterSectionId, filterDate, sectionClosures])
 
   const resetForm = () => {
