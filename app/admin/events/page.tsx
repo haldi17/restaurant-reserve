@@ -10,7 +10,17 @@ import { PersianDatePicker } from "@/components/ui/persian-date-picker"
 import { ImageUpload } from "@/components/ui/image-upload"
 import toast from "react-hot-toast"
 import { Badge } from "@/components/ui/badge"
-import { Plus, Trash2, Edit2, Calendar, Image as ImageIcon, Sparkles, CheckCircle2, Clock } from "lucide-react"
+import { Plus, Trash2, Edit2, Calendar, Image as ImageIcon, Sparkles, CheckCircle2, Clock, MessageSquare } from "lucide-react"
+import { format } from "date-fns-jalali"
+import { faIR } from "date-fns-jalali/locale"
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog"
+import { Label } from "@/components/ui/label"
 import { formatNumberWithSeparator, parseFormattedNumber } from "@/lib/utils/number-format"
 
 interface ProgramItem {
@@ -40,6 +50,8 @@ export default function AdminEventsPage() {
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [formData, setFormData] = useState(emptyForm)
+  const [promoteEvent, setPromoteEvent] = useState<{ id: string; name: string; date: string; ctaLabel?: string } | null>(null)
+  const [promoteMessage, setPromoteMessage] = useState("")
 
   const { data: events = [] } = useQuery({
     queryKey: ["admin", "events"],
@@ -94,6 +106,19 @@ export default function AdminEventsPage() {
     onError: () => {
       toast.error("خطا در حذف رویداد")
     },
+  })
+
+  const promoteSmsMutation = useMutation({
+    mutationFn: async ({ eventId, message }: { eventId: string; message?: string }) => {
+      const res = await axios.post(`/api/admin/events/${eventId}/promote-sms`, { message: message || undefined })
+      return res.data
+    },
+    onSuccess: (data) => {
+      toast.success(`${data.sent} پیامک ارسال شد`)
+      setPromoteEvent(null)
+      setPromoteMessage("")
+    },
+    onError: (e: any) => toast.error(e.response?.data?.error || "خطا در ارسال پیامک"),
   })
 
   const addProgramItem = () => {
@@ -509,6 +534,18 @@ export default function AdminEventsPage() {
                       <Edit2 className="w-4 h-4" />
                       <span>ویرایش</span>
                     </button>
+                    <button
+                      onClick={() => {
+                        const dateStr = format(new Date(event.date), "EEEE، d MMMM yyyy", { locale: faIR })
+                        const defaultMsg = `${event.name}\nتاریخ: ${dateStr}\n${event.ctaLabel || "رزرو میز برای این رویداد"}\nکاوو لانژ`
+                        setPromoteMessage(defaultMsg)
+                        setPromoteEvent({ id: event.id, name: event.name, date: event.date, ctaLabel: event.ctaLabel })
+                      }}
+                      className="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-xl font-medium text-sm transition-all duration-300 bg-gradient-to-br from-green-500/10 to-green-500/5 border-2 border-green-500/30 text-green-300 hover:bg-green-500/20 hover:border-green-400 hover:text-green-200 hover:scale-105 active:scale-100 focus:outline-none focus:ring-2 focus:ring-green-500/50"
+                    >
+                      <MessageSquare className="w-4 h-4" />
+                      <span>ارسال پیامک تبلیغاتی</span>
+                    </button>
                     {!event.isActive && (
                       <button
                         onClick={() => updateMutation.mutate({ id: event.id, data: { isActive: true } })}
@@ -536,6 +573,34 @@ export default function AdminEventsPage() {
           )
         })}
       </div>
+
+      <Dialog open={!!promoteEvent} onOpenChange={(open) => !open && setPromoteEvent(null)}>
+        <DialogContent className="bg-dark-100 border-slate-700 text-slate-100">
+          <DialogHeader>
+            <DialogTitle>ارسال پیامک تبلیغاتی برای رویداد</DialogTitle>
+          </DialogHeader>
+          {promoteEvent && (
+            <div className="py-4">
+              <Label className="text-slate-300">متن پیام (ارسال به همه مشتریان)</Label>
+              <textarea
+                value={promoteMessage}
+                onChange={(e) => setPromoteMessage(e.target.value)}
+                className="w-full min-h-[140px] mt-1 rounded-lg border border-slate-600 bg-dark-200 px-3 py-2 text-slate-100"
+                rows={5}
+              />
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPromoteEvent(null)}>انصراف</Button>
+            <Button
+              onClick={() => promoteEvent && promoteSmsMutation.mutate({ eventId: promoteEvent.id, message: promoteMessage })}
+              disabled={!promoteEvent || promoteSmsMutation.isPending}
+            >
+              {promoteSmsMutation.isPending ? "در حال ارسال..." : "ارسال به همه مشتریان"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

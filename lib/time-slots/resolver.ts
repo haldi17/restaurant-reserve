@@ -27,14 +27,15 @@ export async function resolveTimeSlotsWithAvailability(
     return []
   }
 
+  // Calculate start and end of day for date filtering
+  const startOfDay = new Date(date)
+  startOfDay.setHours(0, 0, 0, 0)
+  const endOfDay = new Date(date)
+  endOfDay.setHours(23, 59, 59, 999)
+
   // Get closure information if we have a section
   const closures: Array<{ sans: string | null; reason: string | null }> = []
   if (sectionId) {
-    const startOfDay = new Date(date)
-    startOfDay.setHours(0, 0, 0, 0)
-    const endOfDay = new Date(date)
-    endOfDay.setHours(23, 59, 59, 999)
-    
     const closureRecords = await prisma.sectionClosure.findMany({
       where: {
         sectionId,
@@ -63,6 +64,72 @@ export async function resolveTimeSlotsWithAvailability(
   // Get all possible slots (generate from location opening hours if available)
   const allSlotsSet = new Set<string>()
   
+  // First, get ALL disabled database slots at all priority levels to exclude from generated slots
+  // We need to check all scopes: section-specific, location-specific, and global
+  const disabledSlotsQuery: any[] = []
+  
+  // Priority 1: Specific date + section
+  if (sectionId) {
+    disabledSlotsQuery.push({
+      sectionId,
+      date: {
+        gte: startOfDay,
+        lte: endOfDay,
+      },
+    })
+  }
+  
+  // Priority 2: Default + section
+  if (sectionId) {
+    disabledSlotsQuery.push({
+      sectionId,
+      date: null,
+    })
+  }
+  
+  // Priority 3: Specific date + location
+  if (locationId) {
+    disabledSlotsQuery.push({
+      locationId,
+      sectionId: null,
+      date: {
+        gte: startOfDay,
+        lte: endOfDay,
+      },
+    })
+  }
+  
+  // Priority 4: Default + location
+  if (locationId) {
+    disabledSlotsQuery.push({
+      locationId,
+      sectionId: null,
+      date: null,
+    })
+  }
+  
+  // Priority 5: Default (global)
+  disabledSlotsQuery.push({
+    locationId: null,
+    sectionId: null,
+    date: null,
+  })
+  
+  const disabledDbSlots = await prisma.timeSlot.findMany({
+    where: {
+      isActive: false,
+      OR: disabledSlotsQuery,
+    },
+    select: { sans: true },
+  })
+  
+  // Create a set of disabled slots (to exclude from generated slots)
+  const disabledSlotsSet = new Set<string>()
+  disabledDbSlots.forEach(slot => {
+    disabledSlotsSet.add(slot.sans)
+  })
+  
+  // Generate slots from opening hours
   if (locationId) {
     const location = await prisma.location.findUnique({
       where: { id: locationId },
@@ -76,12 +143,17 @@ export async function resolveTimeSlotsWithAvailability(
         location.slotInterval || 60,
         date
       )
-      generatedSlots.forEach(s => allSlotsSet.add(s))
+      // Only add generated slots that are NOT disabled in database
+      generatedSlots.forEach(s => {
+        if (!disabledSlotsSet.has(s)) {
+          allSlotsSet.add(s)
+        }
+      })
     }
   }
   
-  // Also add database slots (using same priority logic as resolveTimeSlots)
-  const dbSlots = await prisma.timeSlot.findMany({
+  // Add active database slots (using same priority logic as resolveTimeSlots)
+  const activeDbSlots = await prisma.timeSlot.findMany({
     where: {
       isActive: true,
       ...(sectionId ? { sectionId } : {}),
@@ -90,16 +162,8 @@ export async function resolveTimeSlotsWithAvailability(
         OR: [
           {
             date: {
-              gte: (() => {
-                const d = new Date(date)
-                d.setHours(0, 0, 0, 0)
-                return d
-              })(),
-              lte: (() => {
-                const d = new Date(date)
-                d.setHours(23, 59, 59, 999)
-                return d
-              })(),
+              gte: startOfDay,
+              lte: endOfDay,
             },
           },
           { date: null },
@@ -109,7 +173,7 @@ export async function resolveTimeSlotsWithAvailability(
     select: { sans: true },
   })
   
-  dbSlots.forEach(slot => allSlotsSet.add(slot.sans))
+  activeDbSlots.forEach(slot => allSlotsSet.add(slot.sans))
   
   const allSlots = Array.from(allSlotsSet).sort()
 
@@ -222,6 +286,18 @@ export async function resolveTimeSlots(filter: TimeSlotFilter): Promise<string[]
     
     // If no database slots, generate from location opening hours
     if (timeSlots.size === 0 && date) {
+      // Get disabled slots for this location to exclude from generated slots
+      const disabledSlots = await prisma.timeSlot.findMany({
+        where: {
+          locationId,
+          sectionId: null,
+          date: null,
+          isActive: false,
+        },
+        select: { sans: true },
+      })
+      const disabledSlotsSet = new Set(disabledSlots.map(s => s.sans))
+      
       const location = await prisma.location.findUnique({
         where: { id: locationId },
         select: { openingHours: true, slotInterval: true },
@@ -233,13 +309,31 @@ export async function resolveTimeSlots(filter: TimeSlotFilter): Promise<string[]
           location.slotInterval || 60,
           date
         )
-        generatedSlots.forEach((slot) => timeSlots.add(slot))
+        // Only add generated slots that are NOT disabled
+        generatedSlots.forEach((slot) => {
+          if (!disabledSlotsSet.has(slot)) {
+            timeSlots.add(slot)
+          }
+        })
       }
     }
   }
 
   // Priority 6: Default (global) - try generating from location opening hours
   if (timeSlots.size === 0 && locationId && date) {
+    // Get disabled slots (all scopes) to exclude from generated slots
+    const disabledSlots = await prisma.timeSlot.findMany({
+      where: {
+        isActive: false,
+        OR: [
+          { locationId, sectionId: null, date: null },
+          { locationId: null, sectionId: null, date: null },
+        ],
+      },
+      select: { sans: true },
+    })
+    const disabledSlotsSet = new Set(disabledSlots.map(s => s.sans))
+    
     const location = await prisma.location.findUnique({
       where: { id: locationId },
       select: { openingHours: true, slotInterval: true },
@@ -251,7 +345,12 @@ export async function resolveTimeSlots(filter: TimeSlotFilter): Promise<string[]
         location.slotInterval || 60,
         date
       )
-      generatedSlots.forEach((slot) => timeSlots.add(slot))
+      // Only add generated slots that are NOT disabled
+      generatedSlots.forEach((slot) => {
+        if (!disabledSlotsSet.has(slot)) {
+          timeSlots.add(slot)
+        }
+      })
     }
   }
   
@@ -303,15 +402,22 @@ export async function resolveTimeSlots(filter: TimeSlotFilter): Promise<string[]
 export async function isTimeSlotAvailable(
   sans: string,
   date: Date,
-  sectionId: string
+  sectionId: string,
+  locationId?: string
 ): Promise<boolean> {
+  // Create new date objects to avoid mutating the original
+  const startOfDay = new Date(date)
+  startOfDay.setHours(0, 0, 0, 0)
+  const endOfDay = new Date(date)
+  endOfDay.setHours(23, 59, 59, 999)
+
   // Check section closure
   const closure = await prisma.sectionClosure.findFirst({
     where: {
       sectionId,
       date: {
-        gte: new Date(date.setHours(0, 0, 0, 0)),
-        lt: new Date(date.setHours(23, 59, 59, 999)),
+        gte: startOfDay,
+        lte: endOfDay,
       },
       OR: [
         { sans: null }, // Entire day closed
@@ -324,26 +430,52 @@ export async function isTimeSlotAvailable(
     return false
   }
 
+  // Get section to find locationId if not provided
+  let finalLocationId = locationId
+  if (!finalLocationId) {
+    const section = await prisma.section.findUnique({
+      where: { id: sectionId },
+      select: { locationId: true },
+    })
+    finalLocationId = section?.locationId || undefined
+  }
+
   // Check if time slot exists and is active
+  // Priority: specific date+section > default+section > specific date+location > default+location > default global
   const timeSlot = await prisma.timeSlot.findFirst({
     where: {
       sans,
       isActive: true,
       OR: [
-        // Specific date + section
+        // Priority 1: Specific date + section
         {
           sectionId,
           date: {
-            gte: new Date(date.setHours(0, 0, 0, 0)),
-            lt: new Date(date.setHours(23, 59, 59, 999)),
+            gte: startOfDay,
+            lte: endOfDay,
           },
         },
-        // Default + section
+        // Priority 2: Default + section
         {
           sectionId,
           date: null,
         },
-        // Default (global)
+        // Priority 3: Specific date + location
+        ...(finalLocationId ? [{
+          locationId: finalLocationId,
+          sectionId: null,
+          date: {
+            gte: startOfDay,
+            lte: endOfDay,
+          },
+        }] : []),
+        // Priority 4: Default + location
+        ...(finalLocationId ? [{
+          locationId: finalLocationId,
+          sectionId: null,
+          date: null,
+        }] : []),
+        // Priority 5: Default (global)
         {
           locationId: null,
           sectionId: null,
@@ -353,5 +485,89 @@ export async function isTimeSlotAvailable(
     },
   })
 
-  return !!timeSlot
+  // If time slot exists in database, it's available
+  if (timeSlot) {
+    return true
+  }
+
+  // If no database slot found, check if slot can be generated from opening hours
+  // This matches the logic in resolveTimeSlotsWithAvailability
+  if (finalLocationId && date) {
+    try {
+      // First check if this slot is disabled in database (check all priority levels)
+      const disabledSlot = await prisma.timeSlot.findFirst({
+        where: {
+          sans,
+          isActive: false,
+          OR: [
+            // Priority 1: Specific date + section
+            ...(sectionId ? [{
+              sectionId,
+              date: {
+                gte: startOfDay,
+                lte: endOfDay,
+              },
+            }] : []),
+            // Priority 2: Default + section
+            ...(sectionId ? [{
+              sectionId,
+              date: null,
+            }] : []),
+            // Priority 3: Specific date + location
+            {
+              locationId: finalLocationId,
+              sectionId: null,
+              date: {
+                gte: startOfDay,
+                lte: endOfDay,
+              },
+            },
+            // Priority 4: Default + location
+            {
+              locationId: finalLocationId,
+              sectionId: null,
+              date: null,
+            },
+            // Priority 5: Default (global)
+            {
+              locationId: null,
+              sectionId: null,
+              date: null,
+            },
+          ],
+        },
+      })
+
+      // If slot is disabled at any priority level, it's not available
+      if (disabledSlot) {
+        console.log("Time slot disabled in database:", { sans, sectionId, locationId: finalLocationId })
+        return false
+      }
+
+      const location = await prisma.location.findUnique({
+        where: { id: finalLocationId },
+        select: { openingHours: true, slotInterval: true },
+      })
+
+      if (location?.openingHours) {
+        const { generateLocationTimeSlots } = await import("./generator")
+        const generatedSlots = generateLocationTimeSlots(
+          location.openingHours as any,
+          location.slotInterval || 60,
+          date
+        )
+
+        // If the slot can be generated from opening hours and is not disabled, it's available
+        if (generatedSlots.includes(sans)) {
+          console.log("Time slot available via opening hours:", { sans, locationId: finalLocationId, date: date.toISOString() })
+          return true
+        }
+      }
+    } catch (error) {
+      console.error("Error checking opening hours for time slot:", error)
+    }
+  }
+
+  console.log("Time slot not available:", { sans, sectionId, locationId: finalLocationId, date: date.toISOString() })
+  return false
 }

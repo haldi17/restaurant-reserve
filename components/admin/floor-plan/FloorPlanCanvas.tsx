@@ -88,7 +88,7 @@ export function FloorPlanCanvas({
             text: "متن جدید",
             fontSize: 16,
             fontFamily: "Shabnam, Vazirmatn, sans-serif",
-            fill: "#F8FAFC",
+            fill: "#f1f5f9",
           }
           setData((draft) => {
             draft.elements.push(newElement)
@@ -168,8 +168,8 @@ export function FloorPlanCanvas({
         width,
         height,
         shape: "rectangle",
-        fill: "#4B5563",
-        stroke: "#6B7280",
+        fill: "#374151",
+        stroke: "#4b5563",
         strokeWidth: 2,
       }
     } else if (activeTool === "circle") {
@@ -182,8 +182,8 @@ export function FloorPlanCanvas({
         y: start.y,
         radius,
         shape: "circle",
-        fill: "#4B5563",
-        stroke: "#6B7280",
+        fill: "#374151",
+        stroke: "#4b5563",
         strokeWidth: 2,
       }
     } else if (activeTool === "line") {
@@ -198,7 +198,7 @@ export function FloorPlanCanvas({
           { x: end.x - start.x, y: end.y - start.y },
         ],
         shape: "line",
-        stroke: "#6B7280",
+        stroke: "#64748b",
         strokeWidth: 2,
       }
     }
@@ -273,6 +273,18 @@ export function FloorPlanCanvas({
     [setData, onAddToHistory, readOnly, data.elements, onTableDragEnd]
   )
 
+  // Premium styling: corner radius by element type (for rectangles)
+  const getCornerRadius = (element: FloorPlanElement): number => {
+    const w = element.width || 0
+    const h = element.height || 0
+    const minDim = Math.min(w, h)
+    if (element.type === "section") return Math.min(12, minDim / 8)
+    if (element.type === "table" || element.type === "restroom" || element.type === "kitchen") return Math.min(8, minDim / 6)
+    if (element.type === "door" || element.type === "bar") return Math.min(6, minDim / 5)
+    if (element.type === "wall") return Math.min(2, minDim / 20)
+    return Math.min(6, minDim / 10)
+  }
+
   // Helper function to get label text for element types
   const getElementLabel = (element: FloorPlanElement): string | null => {
     switch (element.type) {
@@ -337,50 +349,54 @@ export function FloorPlanCanvas({
         ? 0
         : (element.width || 0) / 2
 
-      const fontSize = Math.max(12, Math.min(18, (element.width || element.radius || 200) / 12))
-      
-      // Determine styling based on element type
-      let defaultFill = element.fill || "#4B5563"
-      let defaultStroke = element.stroke || "#6B7280"
+      const fontSize = Math.max(11, Math.min(16, (element.width || element.radius || 200) / 10))
+      const cornerRadius = element.shape === "rectangle" ? getCornerRadius(element) : 0
+
+      // Premium defaults per element type (richer, more refined palette)
+      let defaultFill = element.fill || "#374151"
+      let defaultStroke = element.stroke || "#4b5563"
       let defaultStrokeWidth = element.strokeWidth || 2
       let textColor = "#FFFFFF"
 
       if (element.type === "section") {
-        defaultFill = element.fill || "#1A7DA1"
+        defaultFill = element.fill || "#0e7490"
         defaultStroke = isSelected ? "#BA975F" : (element.stroke || "#BA975F")
-        defaultStrokeWidth = isSelected ? 4 : (element.strokeWidth || 3)
-        textColor = element.sectionId ? "#FFFFFF" : "#D1D5DB"
+        defaultStrokeWidth = isSelected ? 3 : (element.strokeWidth || 2.5)
+        textColor = element.sectionId ? "#FFFFFF" : "#e2e8f0"
       } else if (element.type === "bar") {
-        defaultFill = element.fill || "#7C2D12"
-        defaultStroke = isSelected ? "#BA975F" : (element.stroke || "#F97316")
-        defaultStrokeWidth = isSelected ? 4 : (element.strokeWidth || 3)
+        defaultFill = element.fill || "#9a3412"
+        defaultStroke = isSelected ? "#BA975F" : (element.stroke || "#ea580c")
+        defaultStrokeWidth = isSelected ? 3 : (element.strokeWidth || 2.5)
       } else if (element.type === "restroom") {
-        defaultFill = element.fill || "#065F46"
-        defaultStroke = isSelected ? "#BA975F" : (element.stroke || "#10B981")
-        defaultStrokeWidth = isSelected ? 4 : (element.strokeWidth || 2)
+        defaultFill = element.fill || "#065f46"
+        defaultStroke = isSelected ? "#BA975F" : (element.stroke || "#059669")
+        defaultStrokeWidth = isSelected ? 3 : (element.strokeWidth || 2)
       } else if (element.type === "kitchen") {
-        defaultFill = element.fill || "#1E3A8A"
-        defaultStroke = isSelected ? "#BA975F" : (element.stroke || "#3B82F6")
-        defaultStrokeWidth = isSelected ? 4 : (element.strokeWidth || 2)
+        defaultFill = element.fill || "#1e40af"
+        defaultStroke = isSelected ? "#BA975F" : (element.stroke || "#2563eb")
+        defaultStrokeWidth = isSelected ? 3 : (element.strokeWidth || 2)
       } else if (element.type === "stairs") {
-        defaultFill = element.fill || "#78350F"
-        defaultStroke = isSelected ? "#BA975F" : (element.stroke || "#D97706")
-        defaultStrokeWidth = isSelected ? 4 : (element.strokeWidth || 2)
+        defaultFill = element.fill || "#78350f"
+        defaultStroke = isSelected ? "#BA975F" : (element.stroke || "#ea580c")
+        defaultStrokeWidth = isSelected ? 3 : (element.strokeWidth || 2)
       } else if (element.type === "door") {
-        defaultFill = element.fill || "#92400E"
-        defaultStroke = isSelected ? "#BA975F" : (element.stroke || "#B45309")
+        defaultFill = element.fill || "#78350f"
+        defaultStroke = isSelected ? "#BA975F" : (element.stroke || "#b45309")
         defaultStrokeWidth = isSelected ? 3 : (element.strokeWidth || 2)
       } else if (element.type === "wall") {
-        defaultFill = element.fill || "#4B5563"
-        defaultStroke = isSelected ? "#BA975F" : (element.stroke || "#6B7280")
+        defaultFill = element.fill || "#374151"
+        defaultStroke = isSelected ? "#BA975F" : (element.stroke || "#4b5563")
         defaultStrokeWidth = isSelected ? 3 : (element.strokeWidth || 2)
       } else if (element.type === "table") {
-        defaultFill = element.fill || "#374151"
-        defaultStroke = isSelected ? "#BA975F" : (element.stroke || "#6B7280")
+        defaultFill = element.fill || "#1e293b"
+        defaultStroke = isSelected ? "#BA975F" : (element.stroke || "#475569")
         defaultStrokeWidth = isSelected ? 3 : (element.strokeWidth || 2)
       }
-      
-      // Render shape and label together in a Group, positioned at element.x, element.y
+
+      const shadowBlur = 6
+      const shadowOffset = 2
+      const strokeScaleEnabled = false
+
       return (
         <Group
           key={element.id}
@@ -389,7 +405,7 @@ export function FloorPlanCanvas({
           rotation={element.rotation || 0}
           {...commonProps}
         >
-          {/* Element shape */}
+          {/* Element shape - premium: corner radius, subtle shadow, crisp stroke */}
           {element.shape === "rectangle" && element.width && element.height ? (
             <Rect
               x={0}
@@ -399,7 +415,13 @@ export function FloorPlanCanvas({
               fill={defaultFill}
               stroke={defaultStroke}
               strokeWidth={defaultStrokeWidth}
+              cornerRadius={cornerRadius}
               opacity={element.opacity || 1}
+              strokeScaleEnabled={strokeScaleEnabled}
+              shadowColor="rgba(0,0,0,0.35)"
+              shadowBlur={shadowBlur}
+              shadowOffsetY={shadowOffset}
+              shadowOpacity={0.8}
             />
           ) : element.shape === "circle" && element.radius ? (
             <Circle
@@ -410,21 +432,26 @@ export function FloorPlanCanvas({
               stroke={defaultStroke}
               strokeWidth={defaultStrokeWidth}
               opacity={element.opacity || 1}
+              strokeScaleEnabled={strokeScaleEnabled}
+              shadowColor="rgba(0,0,0,0.35)"
+              shadowBlur={shadowBlur}
+              shadowOffsetY={shadowOffset}
+              shadowOpacity={0.8}
             />
           ) : null}
-          
-          {/* Background rectangle for text readability */}
+
+          {/* Label pill - premium rounded background */}
           <Rect
-            x={textX - (element.width || element.radius || 200) / 2}
-            y={textY - fontSize / 2 - 4}
-            width={element.width || (element.radius ? element.radius * 2 : 200)}
-            height={fontSize + 8}
-            fill="rgba(0, 0, 0, 0.7)"
-            cornerRadius={4}
+            x={textX - (element.width || element.radius || 200) / 2 + 4}
+            y={textY - fontSize / 2 - 6}
+            width={(element.width || (element.radius ? element.radius * 2 : 200)) - 8}
+            height={fontSize + 10}
+            fill="rgba(15, 23, 42, 0.88)"
+            cornerRadius={Math.min(10, (fontSize + 10) / 2)}
             listening={false}
-            opacity={0.9}
+            stroke="rgba(148, 163, 184, 0.25)"
+            strokeWidth={1}
           />
-          {/* Element label text */}
           <Text
             x={textX}
             y={textY}
@@ -436,25 +463,21 @@ export function FloorPlanCanvas({
             align="center"
             verticalAlign="middle"
             offsetX={0}
-            offsetY={8}
+            offsetY={fontSize / 2 + 2}
             listening={false}
-            shadowColor="rgba(0, 0, 0, 0.8)"
-            shadowBlur={3}
-            shadowOffsetX={1}
-            shadowOffsetY={1}
-            width={element.width || (element.radius ? element.radius * 2 : 200)}
+            width={(element.width || (element.radius ? element.radius * 2 : 200)) - 16}
             wrap="none"
           />
         </Group>
       )
     }
 
-    // Generic rectangle rendering (elements without labels)
+    // Generic rectangle (e.g. tables without label overlay) - premium: corner radius, shadow
     if (element.shape === "rectangle" && element.width && element.height && !shouldShowLabel) {
-      let fill = element.fill || "#4B5563"
-      let stroke = element.stroke || "#6B7280"
-      let strokeWidth = element.strokeWidth || 2
-      
+      const fill = element.fill || "#1e293b"
+      const stroke = isSelected ? "#BA975F" : (element.stroke || "#475569")
+      const strokeWidth = isSelected ? 3 : (element.strokeWidth || 2)
+      const cornerRadius = getCornerRadius(element)
       return (
         <Rect
           key={element.id}
@@ -467,17 +490,22 @@ export function FloorPlanCanvas({
           fill={fill}
           stroke={stroke}
           strokeWidth={strokeWidth}
+          cornerRadius={cornerRadius}
           opacity={element.opacity || 1}
+          strokeScaleEnabled={false}
+          shadowColor="rgba(0,0,0,0.3)"
+          shadowBlur={5}
+          shadowOffsetY={2}
+          shadowOpacity={0.8}
         />
       )
     }
 
-    // Generic circle rendering (elements without labels)
+    // Generic circle (e.g. round tables) - premium: shadow, crisp stroke
     if (element.shape === "circle" && element.radius && !shouldShowLabel) {
-      let fill = element.fill || "#4B5563"
-      let stroke = element.stroke || "#6B7280"
-      let strokeWidth = element.strokeWidth || 2
-      
+      const fill = element.fill || "#1e293b"
+      const stroke = isSelected ? "#BA975F" : (element.stroke || "#475569")
+      const strokeWidth = isSelected ? 3 : (element.strokeWidth || 2)
       return (
         <Circle
           key={element.id}
@@ -490,6 +518,11 @@ export function FloorPlanCanvas({
           stroke={stroke}
           strokeWidth={strokeWidth}
           opacity={element.opacity || 1}
+          strokeScaleEnabled={false}
+          shadowColor="rgba(0,0,0,0.3)"
+          shadowBlur={5}
+          shadowOffsetY={2}
+          shadowOpacity={0.8}
         />
       )
     }
@@ -504,9 +537,12 @@ export function FloorPlanCanvas({
           key={element.id}
           {...commonProps}
           points={points}
-          stroke={isSelected ? "#BA975F" : element.stroke || "#6B7280"}
+          stroke={isSelected ? "#BA975F" : element.stroke || "#64748b"}
           strokeWidth={isSelected ? 3 : element.strokeWidth || 2}
+          lineCap="round"
+          lineJoin="round"
           opacity={element.opacity || 1}
+          strokeScaleEnabled={false}
         />
       )
     }
@@ -521,10 +557,13 @@ export function FloorPlanCanvas({
           text={element.text}
           fontSize={element.fontSize || 16}
           fontFamily={element.fontFamily || "Shabnam, Vazirmatn, sans-serif"}
-          fill={element.fill || "#F8FAFC"}
+          fill={element.fill || "#f1f5f9"}
           rotation={element.rotation || 0}
           stroke={isSelected ? "#BA975F" : undefined}
-          strokeWidth={isSelected ? 1 : 0}
+          strokeWidth={isSelected ? 1.5 : 0}
+          shadowColor="rgba(0,0,0,0.25)"
+          shadowBlur={2}
+          shadowOffsetY={1}
         />
       )
     }
@@ -533,37 +572,36 @@ export function FloorPlanCanvas({
     return null
   }
 
-  // Render grid
+  // Render grid - premium: softer color, subtle opacity
   const renderGrid = () => {
     if (!data.canvas.grid.enabled) return null
 
     const lines = []
     const { size, color } = data.canvas.grid
     const { width, height } = data.canvas
+    const gridStroke = color || "#334155"
+    const gridOpacity = 0.22
 
-    // Vertical lines
     for (let x = 0; x <= width; x += size) {
       lines.push(
         <Line
           key={`v-${x}`}
           points={[x, 0, x, height]}
-          stroke={color}
+          stroke={gridStroke}
           strokeWidth={0.5}
-          opacity={0.3}
+          opacity={gridOpacity}
           listening={false}
         />
       )
     }
-
-    // Horizontal lines
     for (let y = 0; y <= height; y += size) {
       lines.push(
         <Line
           key={`h-${y}`}
           points={[0, y, width, y]}
-          stroke={color}
+          stroke={gridStroke}
           strokeWidth={0.5}
-          opacity={0.3}
+          opacity={gridOpacity}
           listening={false}
         />
       )
@@ -572,17 +610,21 @@ export function FloorPlanCanvas({
     return <Group>{lines}</Group>
   }
 
-  // Render temporary drawing shape
+  // Render temporary drawing shape - premium: bronze stroke, rounded rect preview
   const renderTempShape = () => {
     if (!isDrawing || tempPoints.length < 2) return null
 
     const [start, end] = tempPoints
+    const stroke = "#BA975F"
+    const strokeWidth = 2
+    const dash = [6, 4]
 
     if (activeTool === "rectangle") {
       const width = Math.abs(end.x - start.x)
       const height = Math.abs(end.y - start.y)
       const x = Math.min(start.x, end.x)
       const y = Math.min(start.y, end.y)
+      const cornerRadius = Math.min(8, Math.min(width, height) / 4)
 
       return (
         <Rect
@@ -590,9 +632,10 @@ export function FloorPlanCanvas({
           y={y}
           width={width}
           height={height}
-          stroke="#BA975F"
-          strokeWidth={2}
-          dash={[5, 5]}
+          cornerRadius={cornerRadius}
+          stroke={stroke}
+          strokeWidth={strokeWidth}
+          dash={dash}
           listening={false}
         />
       )
@@ -607,9 +650,9 @@ export function FloorPlanCanvas({
           x={start.x}
           y={start.y}
           radius={radius}
-          stroke="#BA975F"
-          strokeWidth={2}
-          dash={[5, 5]}
+          stroke={stroke}
+          strokeWidth={strokeWidth}
+          dash={dash}
           listening={false}
         />
       )
@@ -619,9 +662,10 @@ export function FloorPlanCanvas({
       return (
         <Line
           points={[start.x, start.y, end.x, end.y]}
-          stroke="#BA975F"
-          strokeWidth={2}
-          dash={[5, 5]}
+          stroke={stroke}
+          strokeWidth={strokeWidth}
+          lineCap="round"
+          dash={dash}
           listening={false}
         />
       )
@@ -674,15 +718,15 @@ export function FloorPlanCanvas({
                 fill={data.canvas.background.color}
                 listening={false}
               />
-              {/* Border around canvas area */}
+              {/* Premium border around canvas */}
               <Rect
                 x={0}
                 y={0}
                 width={data.canvas.width}
                 height={data.canvas.height}
                 fill="transparent"
-                stroke="#BA975F"
-                strokeWidth={2}
+                stroke="rgba(148, 163, 184, 0.4)"
+                strokeWidth={1.5}
                 listening={false}
               />
             </>

@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect } from "react"
-import { useRouter } from "next/navigation"
+import { useRouter, usePathname } from "next/navigation"
 import { useAuth } from "@/hooks/useAuth"
 import { UserRole } from "@prisma/client"
 
@@ -18,11 +18,13 @@ export function ProtectedRoute({
 }: ProtectedRouteProps) {
   const { user, isLoading, isAuthenticated } = useAuth()
   const router = useRouter()
+  const pathname = usePathname()
 
   useEffect(() => {
     if (!isLoading) {
       if (!isAuthenticated) {
-        router.push(redirectTo)
+        const loginUrl = redirectTo + (pathname ? `?redirect=${encodeURIComponent(pathname)}` : "")
+        router.push(loginUrl)
         return
       }
 

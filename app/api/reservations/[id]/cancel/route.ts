@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server"
 import { getAuthToken } from "@/lib/auth/middleware"
 import { verifyToken } from "@/lib/auth/jwt"
 import { prisma } from "@/lib/db/prisma"
+import { getIO } from "@/lib/websocket/server"
+import { emitReservationInvalidations } from "@/lib/websocket/invalidation"
 
 export async function POST(
   request: NextRequest,
@@ -33,45 +35,60 @@ export async function POST(
       )
     }
 
-    // Only allow user or admin to cancel
-    if (reservation.userId !== payload.userId && payload.role !== "admin") {
+    // Only allow reservation owner (client), admin, or staff to cancel
+    if (reservation.userId !== payload.userId && payload.role !== "admin" && payload.role !== "staff") {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 })
     }
 
-    // Get cancellation policy from settings
-    const cancellationSettings = await prisma.appSettings.findUnique({
-      where: { key: "cancellation_hours" },
-    })
+    const isClientCancellingOwn = reservation.userId === payload.userId
 
-    const cancellationHours = cancellationSettings
-      ? (typeof cancellationSettings.value === "number"
-          ? cancellationSettings.value
-          : 6)
-      : 6 // Default to 6 hours if not configured
+    // Cancellation policy (X hours before sans) applies only to clients cancelling their own reservation
+    if (isClientCancellingOwn) {
+      const cancellationSettings = await prisma.appSettings.findUnique({
+        where: { key: "cancellation_hours" },
+      })
+      const rawHours = cancellationSettings?.value
+      const cancellationHours =
+        typeof rawHours === "number"
+          ? rawHours
+          : typeof rawHours === "string"
+            ? parseInt(rawHours, 10)
+            : 6
+      const cancellationHoursFinal = Number.isFinite(cancellationHours) ? cancellationHours : 6
 
-    // Check cancellation policy
-    const reservationDateTime = new Date(reservation.date)
-    const [hours, minutes] = reservation.sans.split(":").map(Number)
-    reservationDateTime.setHours(hours, minutes, 0, 0)
+      const reservationDateTime = new Date(reservation.date)
+      const [sansHour, sansMinute] = reservation.sans.split(":").map(Number)
+      reservationDateTime.setHours(sansHour, sansMinute, 0, 0)
 
-    const now = new Date()
-    const hoursUntilReservation =
-      (reservationDateTime.getTime() - now.getTime()) / (1000 * 60 * 60)
+      const now = new Date()
+      const hoursUntilReservation =
+        (reservationDateTime.getTime() - now.getTime()) / (1000 * 60 * 60)
 
-    if (hoursUntilReservation < cancellationHours) {
-      return NextResponse.json(
-        {
-          error: `کنسلی فقط تا ${cancellationHours} ساعت قبل از سانس امکان‌پذیر است`,
-        },
-        { status: 400 }
-      )
+      if (hoursUntilReservation < cancellationHoursFinal) {
+        return NextResponse.json(
+          {
+            error: `کنسلی فقط تا ${cancellationHoursFinal} ساعت قبل از سانس امکان‌پذیر است`,
+          },
+          { status: 400 }
+        )
+      }
     }
 
     // Update reservation status
-    await prisma.reservation.update({
+    const cancelledReservation = await prisma.reservation.update({
       where: { id },
       data: {
         status: "cancelled",
+      },
+      include: {
+        user: true,
+        section: {
+          include: {
+            location: true,
+          },
+        },
+        table: true,
+        payment: true,
       },
     })
 
@@ -84,6 +101,10 @@ export async function POST(
         },
       })
     }
+
+    // Emit WebSocket event for query invalidation
+    const io = getIO()
+    emitReservationInvalidations(io, cancelledReservation.sectionId)
 
     return NextResponse.json({
       success: true,

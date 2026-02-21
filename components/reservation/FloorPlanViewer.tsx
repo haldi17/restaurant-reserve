@@ -1,10 +1,17 @@
 "use client"
 
 import { useMemo, useRef, useEffect, useState, useCallback } from "react"
+import { createPortal } from "react-dom"
 import { Stage, Layer, Group, Rect, Circle, Line, Text } from "react-konva"
 import Konva from "konva"
 import { FloorPlanData, FloorPlanElement } from "@/types/floor-plan"
 import { cn } from "@/lib/utils/cn"
+import { Button } from "@/components/ui/button"
+import { ZoomIn, ZoomOut, Maximize2, Minimize2, Move } from "lucide-react"
+
+const MIN_SCALE = 0.25
+const MAX_SCALE = 3
+const ZOOM_STEP = 0.25
 
 interface SectionInfo {
   id: string
@@ -39,6 +46,16 @@ export function FloorPlanViewer({
   const [scale, setScale] = useState(1)
   const [initialized, setInitialized] = useState(false)
   const [pixelRatio, setPixelRatio] = useState(1)
+  const [isFullScreen, setIsFullScreen] = useState(false)
+
+  useEffect(() => {
+    if (isFullScreen) {
+      document.body.style.overflow = "hidden"
+      return () => {
+        document.body.style.overflow = ""
+      }
+    }
+  }, [isFullScreen])
 
   // Measure container size and pixel ratio
   useEffect(() => {
@@ -47,17 +64,20 @@ export function FloorPlanViewer({
         const rect = containerRef.current.getBoundingClientRect()
         setContainerSize({
           width: rect.width,
-          height: rect.height - 60, // Subtract legend height
+          height: Math.max(200, rect.height - 56),
         })
       }
-      // Set pixel ratio for crisp rendering
       setPixelRatio(window.devicePixelRatio || 1)
     }
 
     updateSize()
     window.addEventListener("resize", updateSize)
     return () => window.removeEventListener("resize", updateSize)
-  }, [])
+  }, [isFullScreen])
+
+  useEffect(() => {
+    setInitialized(false)
+  }, [data?.canvas?.width, data?.canvas?.height])
 
   // Calculate initial scale to fit the floor plan in the viewport (only once)
   useEffect(() => {
@@ -147,6 +167,57 @@ export function FloorPlanViewer({
     setPanStart(null)
   }, [])
 
+  const handleZoomIn = useCallback(() => {
+    setScale((s) => Math.min(MAX_SCALE, s + ZOOM_STEP))
+  }, [])
+
+  const handleZoomOut = useCallback(() => {
+    setScale((s) => Math.max(MIN_SCALE, s - ZOOM_STEP))
+  }, [])
+
+  const handleFitToView = useCallback(() => {
+    if (!data?.canvas) return
+    const padding = 40
+    const availableWidth = containerSize.width - padding * 2
+    const availableHeight = containerSize.height - padding * 2
+    const scaleX = availableWidth / data.canvas.width
+    const scaleY = availableHeight / data.canvas.height
+    const newScale = Math.min(scaleX, scaleY, 1) * 0.9
+    setScale(newScale)
+    const scaledWidth = data.canvas.width * newScale
+    const scaledHeight = data.canvas.height * newScale
+    setPan({
+      x: (containerSize.width - scaledWidth) / 2,
+      y: (containerSize.height - scaledHeight) / 2,
+    })
+  }, [data?.canvas, containerSize])
+
+  const handleWheel = useCallback(
+    (e: Konva.KonvaEventObject<WheelEvent>) => {
+      e.evt.preventDefault()
+      const stage = stageRef.current
+      if (!stage) return
+      const oldScale = scale
+      const pointer = stage.getPointerPosition()
+      if (!pointer) return
+      const direction = e.evt.deltaY > 0 ? -1 : 1
+      const newScale = Math.min(
+        MAX_SCALE,
+        Math.max(MIN_SCALE, oldScale + direction * ZOOM_STEP)
+      )
+      const mousePointTo = {
+        x: (pointer.x - pan.x) / oldScale,
+        y: (pointer.y - pan.y) / oldScale,
+      }
+      setScale(newScale)
+      setPan({
+        x: pointer.x - mousePointTo.x * newScale,
+        y: pointer.y - mousePointTo.y * newScale,
+      })
+    },
+    [scale, pan]
+  )
+
   // Helper function to get label text for elements
   const getElementLabel = (element: FloorPlanElement): string | null => {
     switch (element.type) {
@@ -231,13 +302,7 @@ export function FloorPlanViewer({
       },
     }
 
-    // Section highlighting and non-reservable elements
-    let fill = element.fill || "#4B5563"
-    let stroke = element.stroke || "#6B7280"
-    let strokeWidth = element.strokeWidth || 2
-
-    // Non-reservable elements (WC, bar, kitchen, stairs, etc.) should be red
-    const isNonReservable = 
+    const isNonReservable =
       element.type === "restroom" ||
       element.type === "bar" ||
       element.type === "kitchen" ||
@@ -246,33 +311,61 @@ export function FloorPlanViewer({
       element.type === "wall" ||
       element.type === "window"
 
+    // Premium palette: rich fills, strokes, shadows, corner radius
+    let fill = element.fill || "#334155"
+    let stroke = element.stroke || "#475569"
+    let strokeWidth = element.strokeWidth || 2
+    let shadowBlur = 6
+    let shadowOpacity = 0.4
+    let cornerRadius = 0
+
     if (isSection) {
       if (isSelected) {
-        fill = "#BA975F"
-        stroke = "#D4AF37"
+        fill = "#b8860b"
+        stroke = "#d4a84b"
         strokeWidth = 3
+        shadowBlur = 14
+        shadowOpacity = 0.6
+        cornerRadius = 12
       } else if (isUnavailable) {
-        fill = "#7F1D1D"
-        stroke = "#991B1B"
+        fill = "#3f1d1d"
+        stroke = "#5c2a2a"
         strokeWidth = 2
+        shadowBlur = 4
+        shadowOpacity = 0.35
+        cornerRadius = 8
       } else if (isAvailable) {
-        fill = "#065F46"
-        stroke = "#10B981"
+        fill = "#064e3b"
+        stroke = "#0d9488"
         strokeWidth = 2
+        shadowBlur = 10
+        shadowOpacity = 0.5
+        cornerRadius = 10
+      } else {
+        cornerRadius = 8
       }
     } else if (isNonReservable) {
-      // Non-reservable elements are red (unavailable)
-      fill = "#7F1D1D"
-      stroke = "#991B1B"
+      fill = "#2d1f1f"
+      stroke = "#4a2c2c"
       strokeWidth = 2
+      shadowBlur = 4
+      shadowOpacity = 0.35
+      cornerRadius = 6
     }
 
     const label = getElementLabel(element)
     const labelPos = getLabelPosition(element)
     const elements: JSX.Element[] = []
+    const shapeProps = {
+      strokeScaleEnabled: false,
+      shadowColor: "rgba(0,0,0,0.4)",
+      shadowBlur,
+      shadowOffsetY: 3,
+      shadowOpacity,
+    }
 
-    // Render the shape
     if (element.shape === "rectangle" && element.width && element.height) {
+      const cr = Math.min(cornerRadius, Math.min(element.width, element.height) / 4)
       elements.push(
         <Rect
           key={`${element.id}-shape`}
@@ -285,7 +378,9 @@ export function FloorPlanViewer({
           fill={fill}
           stroke={stroke}
           strokeWidth={strokeWidth}
+          cornerRadius={cr}
           opacity={element.opacity || 1}
+          {...shapeProps}
         />
       )
     } else if (element.shape === "circle" && element.radius) {
@@ -301,6 +396,7 @@ export function FloorPlanViewer({
           stroke={stroke}
           strokeWidth={strokeWidth}
           opacity={element.opacity || 1}
+          {...shapeProps}
         />
       )
     } else if (element.shape === "line" && element.points) {
@@ -315,12 +411,14 @@ export function FloorPlanViewer({
           points={points}
           stroke={stroke}
           strokeWidth={strokeWidth}
+          lineCap="round"
+          lineJoin="round"
           opacity={element.opacity || 1}
+          strokeScaleEnabled={false}
         />
       )
     } else if (element.type === "text" && element.text) {
-      const visualTextSize = element.fontSize || 24
-      const textFontSize = visualTextSize / Math.max(scale, 0.1)
+      const textFontSize = element.fontSize || 24
       elements.push(
         <Text
           key={`${element.id}-shape`}
@@ -329,100 +427,71 @@ export function FloorPlanViewer({
           y={Math.round(element.y)}
           text={element.text}
           fontSize={textFontSize}
-          fontFamily="Arial, 'Shabnam', 'Vazirmatn', sans-serif"
+          fontFamily="Shabnam, Vazirmatn, sans-serif"
           fontStyle="bold"
-          fill={element.fill || "#F8FAFC"}
-          stroke="#000000"
-          strokeWidth={3}
+          fill={element.fill || "#f1f5f9"}
+          stroke={isSection && element.sectionId === selectedSectionId ? "#b8860b" : undefined}
+          strokeWidth={isSection && element.sectionId === selectedSectionId ? 1.5 : 0}
           rotation={element.rotation || 0}
           perfectDrawEnabled={false}
-          hitStrokeWidth={0}
-          shadowForStrokeEnabled={false}
+          shadowColor="rgba(0,0,0,0.2)"
+          shadowBlur={2}
+          shadowOffsetY={1}
         />
       )
     }
 
-    // Render label if available (but not for text elements - they are already labels)
+    // Premium label: fixed font size in canvas space so text scales with zoom
     if (label && element.type !== "text") {
-      // Determine text color based on element type and state
-      let textFill = "#F8FAFC"
-      let textStroke = "#000000"
-      let textStrokeWidth = 3 // Thicker stroke for better visibility
-      let fontSize = 24 // Much larger base font size
+      let baseFontSize = 26
+      if (element.type === "section") baseFontSize = 30
+      else if (element.type === "bar" || element.type === "restroom") baseFontSize = 34
+      else if (element.type === "table") baseFontSize = 20
 
-      // Non-reservable elements (WC, bar, kitchen, stairs, etc.)
-      const isNonReservable = 
-        element.type === "restroom" ||
-        element.type === "bar" ||
-        element.type === "kitchen" ||
-        element.type === "stairs" ||
-        element.type === "door" ||
-        element.type === "wall" ||
-        element.type === "window"
-
-      // Set font size based on element type - make them significantly larger
-      // These are the VISUAL sizes we want (after scaling)
-      let visualFontSize = 28
-      if (element.type === "section") {
-        visualFontSize = 32 // Large for sections
-      } else if (element.type === "bar" || element.type === "restroom") {
-        visualFontSize = 40 // Extra large for WC and Stage
-      } else if (element.type === "table") {
-        visualFontSize = 22 // Medium for tables
-      } else {
-        visualFontSize = 24 // Default larger size
-      }
-
-      // Since text is inside a Group with scaleX/scaleY, we need to compensate
-      // If scale is 0.5, we need fontSize to be 2x larger to appear the same size
-      // So: adjustedFontSize = visualFontSize / scale
-      const adjustedFontSize = visualFontSize / Math.max(scale, 0.1)
-
+      let textFill = "#f1f5f9"
       if (isSection) {
-        if (isSelected) {
-          textFill = "#D4AF37"
-          textStroke = "#000000"
-        } else if (isAvailable) {
-          textFill = "#10B981"
-          textStroke = "#000000"
-        } else if (isUnavailable) {
-          textFill = "#FCA5A5"
-          textStroke = "#000000"
-        }
-      } else if (isNonReservable) {
-        // Non-reservable elements have red text (matching unavailable sections)
-        textFill = "#FCA5A5"
-        textStroke = "#000000"
-      }
+        if (isSelected) textFill = "#fef3c7"
+        else if (isAvailable) textFill = "#99f6e4"
+        else if (isUnavailable) textFill = "#fecaca"
+      } else if (isNonReservable) textFill = "#fecaca"
 
-      // Round positions to integers for crisp rendering
       const roundedX = Math.round(labelPos.x)
       const roundedY = Math.round(labelPos.y)
+      const estLabelWidth = Math.min((element.width || element.radius || 120) * 0.9, label.length * baseFontSize * 0.55 + 20)
+      const pillW = estLabelWidth
+      const pillH = baseFontSize + 12
 
       elements.push(
-        <Text
-          key={`${element.id}-label`}
-          x={roundedX}
-          y={roundedY}
-          text={label}
-          fontSize={adjustedFontSize}
-          fontFamily="Arial, 'Shabnam', 'Vazirmatn', sans-serif"
-          fontStyle="bold"
-          fill={textFill}
-          stroke={textStroke}
-          strokeWidth={textStrokeWidth}
-          rotation={element.rotation || 0}
-          align="center"
-          verticalAlign="middle"
-          // offsetX and offsetY are calculated automatically when align="center" and verticalAlign="middle"
-          // But we need to ensure the text is positioned at the center point
-          listening={false}
-          perfectDrawEnabled={false}
-          hitStrokeWidth={0}
-          shadowForStrokeEnabled={false}
-          textDecoration=""
-          lineHeight={1.2}
-        />
+        <Group key={`${element.id}-label`} listening={false}>
+          <Rect
+            x={roundedX - pillW / 2}
+            y={roundedY - pillH / 2}
+            width={pillW}
+            height={pillH}
+            fill="rgba(15, 23, 42, 0.92)"
+            cornerRadius={pillH / 2}
+            stroke="rgba(148, 163, 184, 0.2)"
+            strokeWidth={1}
+          />
+          <Text
+            x={roundedX}
+            y={roundedY}
+            text={label}
+            fontSize={baseFontSize}
+            fontFamily="Shabnam, Vazirmatn, sans-serif"
+            fontStyle="bold"
+            fill={textFill}
+            rotation={element.rotation || 0}
+            align="center"
+            verticalAlign="middle"
+            offsetX={0}
+            offsetY={baseFontSize * 0.55}
+            listening={false}
+            width={pillW - 8}
+            wrap="none"
+            lineHeight={1.2}
+          />
+        </Group>
       )
     }
 
@@ -433,11 +502,16 @@ export function FloorPlanViewer({
     return (
       <div
         className={cn(
-          "w-full h-full bg-slate-900 rounded-xl flex items-center justify-center",
+          "w-full h-full rounded-2xl border border-slate-600/30 bg-gradient-to-b from-slate-800/80 to-slate-900/90 flex flex-col items-center justify-center gap-4 p-12",
           className
         )}
       >
-        <p className="text-slate-400">نقشه کف در دسترس نیست</p>
+        <div className="w-16 h-16 rounded-2xl bg-slate-700/50 border border-slate-600/40 flex items-center justify-center">
+          <svg className="w-8 h-8 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
+          </svg>
+        </div>
+        <p className="text-slate-400 font-medium text-center">نقشه کف در دسترس نیست</p>
       </div>
     )
   }
@@ -459,16 +533,86 @@ export function FloorPlanViewer({
     scaledCanvasHeight + buffer
   )
 
-  return (
-    <div
-      ref={containerRef}
-      className={cn(
-        "w-full h-full bg-slate-900 rounded-xl overflow-hidden flex flex-col",
-        className
-      )}
-    >
-      {/* Canvas Container - Scrollable */}
-      <div className="flex-1 min-h-0 overflow-auto">
+  const toolbar = (
+    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-slate-800/40 border-b border-slate-600/30 shrink-0">
+      <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-0.5 rounded-xl border border-slate-600/50 bg-slate-800/60 p-0.5">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={handleZoomOut}
+            disabled={scale <= MIN_SCALE}
+            className="h-8 w-8 p-0 rounded-lg shrink-0 text-slate-300 hover:text-slate-100 hover:bg-slate-600/50 disabled:opacity-40"
+            title="کوچک‌نمایی"
+          >
+            <ZoomOut className="w-4 h-4" />
+          </Button>
+          <span className="min-w-[3rem] text-center text-xs font-semibold text-slate-200 tabular-nums px-1">
+            {Math.round(scale * 100)}%
+          </span>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={handleZoomIn}
+            disabled={scale >= MAX_SCALE}
+            className="h-8 w-8 p-0 rounded-lg shrink-0 text-slate-300 hover:text-slate-100 hover:bg-slate-600/50 disabled:opacity-40"
+            title="بزرگ‌نمایی"
+          >
+            <ZoomIn className="w-4 h-4" />
+          </Button>
+        </div>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={handleFitToView}
+          className="h-8 px-3 rounded-xl gap-1.5 shrink-0 text-slate-300 hover:text-slate-100 hover:bg-slate-600/50 font-medium"
+          title="جایگذاری در صفحه"
+        >
+          <Maximize2 className="w-4 h-4" />
+          <span className="text-xs hidden sm:inline">جایگذاری</span>
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => setIsFullScreen((v) => !v)}
+          className="h-8 px-3 rounded-xl gap-1.5 shrink-0 text-slate-300 hover:text-slate-100 hover:bg-slate-600/50 font-medium"
+          title={isFullScreen ? "خروج از تمام صفحه" : "تمام صفحه"}
+        >
+          {isFullScreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+          <span className="text-xs hidden sm:inline">{isFullScreen ? "خروج" : "تمام صفحه"}</span>
+        </Button>
+      </div>
+      <div className="flex items-center gap-2 text-xs text-slate-500 order-last w-full sm:order-0 sm:w-auto font-medium">
+        <Move className="w-4 h-4 shrink-0 text-slate-500" />
+        <span>کلیک و درگ برای جابجایی نقشه</span>
+      </div>
+    </div>
+  )
+
+  const legend = (
+    <div className="px-4 py-3 bg-slate-800/30 border-t border-slate-600/30 flex items-center justify-center gap-8 text-sm shrink-0 flex-wrap">
+      <div className="flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/30">
+        <div className="w-3 h-3 rounded-full bg-emerald-500 shadow-sm shadow-emerald-500/40" />
+        <span className="text-emerald-200 font-medium">در دسترس</span>
+      </div>
+      <div className="flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-slate-600/30 border border-slate-500/30">
+        <div className="w-3 h-3 rounded-full bg-rose-900/80 shadow-sm" />
+        <span className="text-slate-300 font-medium">غیرقابل رزرو</span>
+      </div>
+      <div className="flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-amber-500/20 border border-amber-500/40">
+        <div className="w-3 h-3 rounded-full bg-amber-400 shadow-sm shadow-amber-500/50" />
+        <span className="text-amber-200 font-medium">انتخاب شده</span>
+      </div>
+      <div className="flex items-center gap-2 text-slate-500 font-medium">
+        <span>کلیک و درگ برای جابجایی</span>
+      </div>
+    </div>
+  )
+
+  const viewerContent = (
+    <>
+      {toolbar}
+      <div className="flex-1 min-h-0 overflow-auto bg-gradient-to-b from-slate-900/30 to-slate-950/50">
         <div
           style={{
             width: stageWidth,
@@ -485,57 +629,70 @@ export function FloorPlanViewer({
             onMouseMove={handleStageMouseMove}
             onMouseUp={handleStageMouseUp}
             onMouseLeave={handleStageMouseLeave}
-            style={{ 
+            onWheel={handleWheel}
+            style={{
               cursor: isPanning ? "grabbing" : "grab",
               imageRendering: "crisp-edges",
               WebkitFontSmoothing: "antialiased",
-              MozOsxFontSmoothing: "grayscale"
+              MozOsxFontSmoothing: "grayscale",
             }}
             pixelRatio={Math.max(pixelRatio, 2)}
           >
             <Layer>
               <Group x={pan.x} y={pan.y} scaleX={scale} scaleY={scale}>
-                {/* Background */}
-                {data.canvas.background.type === "color" &&
-                  data.canvas.background.color && (
-                    <Rect
-                      x={0}
-                      y={0}
-                      width={data.canvas.width}
-                      height={data.canvas.height}
-                      fill={data.canvas.background.color}
-                      listening={false}
-                    />
-                  )}
-
-                {/* Elements */}
+                <Rect
+                  x={0}
+                  y={0}
+                  width={data.canvas.width}
+                  height={data.canvas.height}
+                  fill={
+                    data.canvas.background.type === "color" && data.canvas.background.color
+                      ? data.canvas.background.color
+                      : "#0f172a"
+                  }
+                  listening={false}
+                />
+                <Rect
+                  x={0}
+                  y={0}
+                  width={data.canvas.width}
+                  height={data.canvas.height}
+                  stroke="rgba(148, 163, 184, 0.15)"
+                  strokeWidth={1}
+                  fill="transparent"
+                  listening={false}
+                />
                 {data.elements?.map((element) => renderElement(element))}
               </Group>
             </Layer>
           </Stage>
         </div>
       </div>
+      {legend}
+    </>
+  )
 
-      {/* Legend */}
-      <div className="p-4 bg-slate-800/50 border-t border-slate-700 flex items-center justify-center gap-6 text-sm shrink-0">
-        <div className="flex items-center gap-2">
-          <div className="w-4 h-4 rounded bg-green-600 border-2 border-green-400" />
-          <span className="text-slate-300">در دسترس</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="w-4 h-4 rounded bg-red-900 border-2 border-red-700" />
-          <span className="text-slate-300">غیرقابل رزرو</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="w-4 h-4 rounded bg-bronze-500 border-2 border-bronze-400" />
-          <span className="text-slate-300">انتخاب شده</span>
-        </div>
-        <div className="flex items-center gap-2 mr-4">
-          <span className="text-xs text-slate-400">
-            برای جابجایی: کلیک و درگ کنید
-          </span>
-        </div>
-      </div>
+  if (isFullScreen && typeof document !== "undefined") {
+    return createPortal(
+      <div
+        ref={containerRef}
+        className="fixed inset-0 z-50 flex flex-col bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950"
+      >
+        {viewerContent}
+      </div>,
+      document.body
+    )
+  }
+
+  return (
+    <div
+      ref={containerRef}
+      className={cn(
+        "w-full h-full rounded-2xl overflow-hidden flex flex-col border border-slate-600/40 bg-gradient-to-b from-slate-800/50 to-slate-900/80 shadow-xl shadow-black/20",
+        className
+      )}
+    >
+      {viewerContent}
     </div>
   )
 }

@@ -75,32 +75,32 @@ export function OpeningHoursDisplay({
   }
 
   const content = (
-    <div className={cn("space-y-4", variant === "card" && "p-0")}>
+    <div className={cn("space-y-4 min-w-0", variant === "card" && "p-0")}>
       {showTitle && variant !== "card" && (
         <div className="flex items-center gap-2 mb-4">
-          <Clock className="w-5 h-5 text-bronze-400" />
+          <Clock className="w-5 h-5 text-bronze-400 shrink-0" />
           <h3 className="text-lg font-semibold text-slate-100">ساعات کاری</h3>
         </div>
       )}
 
       {/* Default Hours */}
       {defaultRanges.length > 0 && (
-        <div className="space-y-3">
-          <div className="flex items-center gap-2">
-            <div className="w-2 h-2 rounded-full bg-bronze-400"></div>
-            <span className="text-sm font-medium text-slate-300">
+        <div className="space-y-3 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-2 h-2 rounded-full bg-bronze-400 shrink-0" />
+            <span className="text-sm font-medium text-slate-300 min-w-0 truncate">
               ساعات پیش‌فرض (همه روزها)
             </span>
           </div>
-          <div className="pr-6 space-y-1">
+          <div className={cn("space-y-1 min-w-0", compact ? "pr-0" : "pr-6")}>
             {defaultRanges.map((range, index) => (
               <div
                 key={index}
-                className="flex items-center gap-3 text-slate-200"
+                className="flex items-center gap-3 text-slate-200 min-w-0 flex-wrap"
               >
-                <span className="text-sm font-mono">{range.open}</span>
-                <span className="text-slate-500">تا</span>
-                <span className="text-sm font-mono">{range.close}</span>
+                <span className="text-sm font-mono shrink-0">{range.open}</span>
+                <span className="text-slate-500 shrink-0">تا</span>
+                <span className="text-sm font-mono shrink-0">{range.close}</span>
               </div>
             ))}
           </div>
@@ -109,14 +109,14 @@ export function OpeningHoursDisplay({
 
       {/* Day-Specific Hours */}
       {hasDaySpecific && (
-        <div className="space-y-3 border-t border-slate-700/50 pt-4">
-          <div className="flex items-center gap-2">
-            <Calendar className="w-4 h-4 text-blue-400" />
-            <span className="text-sm font-medium text-slate-300">
+        <div className="space-y-3 border-t border-slate-700/50 pt-4 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <Calendar className="w-4 h-4 text-blue-400 shrink-0" />
+            <span className="text-sm font-medium text-slate-300 min-w-0 truncate">
               ساعات خاص روزهای هفته
             </span>
           </div>
-          <div className="space-y-2">
+          <div className="space-y-2 min-w-0">
             {Object.keys(daySpecificHours)
               .sort((a, b) => parseInt(a) - parseInt(b))
               .map((dayKey) => {
@@ -125,22 +125,25 @@ export function OpeningHoursDisplay({
                 return (
                   <div
                     key={day}
-                    className="flex items-start gap-4 pr-6 bg-slate-800/30 rounded-lg p-3"
+                    className={cn(
+                      "flex items-start gap-2 sm:gap-4 bg-slate-800/30 rounded-lg p-3 min-w-0 overflow-hidden",
+                      compact ? "pr-0 flex-wrap" : "pr-6"
+                    )}
                   >
-                    <div className="min-w-[100px]">
-                      <span className="text-sm font-semibold text-slate-200">
+                    <div className={cn(compact ? "min-w-0 shrink-0" : "min-w-[100px]")}>
+                      <span className="text-sm font-semibold text-slate-200 whitespace-nowrap">
                         {dayNames[day]}
                       </span>
                     </div>
-                    <div className="flex-1 space-y-1">
+                    <div className="flex-1 min-w-0 space-y-1">
                       {ranges.map((range, index) => (
                         <div
                           key={index}
-                          className="flex items-center gap-3 text-slate-300"
+                          className="flex items-center gap-2 sm:gap-3 text-slate-300 min-w-0 flex-wrap"
                         >
-                          <span className="text-sm font-mono">{range.open}</span>
-                          <span className="text-slate-500 text-xs">تا</span>
-                          <span className="text-sm font-mono">{range.close}</span>
+                          <span className="text-sm font-mono shrink-0">{range.open}</span>
+                          <span className="text-slate-500 text-xs shrink-0">تا</span>
+                          <span className="text-sm font-mono shrink-0">{range.close}</span>
                         </div>
                       ))}
                     </div>
@@ -153,14 +156,14 @@ export function OpeningHoursDisplay({
 
       {/* Date-Specific Hours */}
       {hasDateSpecific && (
-        <div className="space-y-3 border-t border-slate-700/50 pt-4">
-          <div className="flex items-center gap-2">
-            <Calendar className="w-4 h-4 text-bronze-400" />
-            <span className="text-sm font-medium text-slate-300">
+        <div className="space-y-3 border-t border-slate-700/50 pt-4 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <Calendar className="w-4 h-4 text-bronze-400 shrink-0" />
+            <span className="text-sm font-medium text-slate-300 min-w-0 truncate">
               ساعات خاص برای تاریخ‌های مشخص
             </span>
           </div>
-          <div className="space-y-2">
+          <div className="space-y-2 min-w-0">
             {Object.keys(dateSpecificHours)
               .sort()
               .map((dateKey) => {
@@ -169,27 +172,30 @@ export function OpeningHoursDisplay({
                 return (
                   <div
                     key={dateKey}
-                    className="flex items-start gap-4 pr-6 bg-slate-800/30 rounded-lg p-3"
+                    className={cn(
+                      "flex items-start gap-2 sm:gap-4 bg-slate-800/30 rounded-lg p-3 min-w-0 overflow-hidden",
+                      compact ? "pr-0 flex-wrap" : "pr-6"
+                    )}
                   >
-                    <div className="min-w-[140px]">
+                    <div className={cn(compact ? "min-w-0 shrink-0" : "min-w-[140px]")}>
                       <Badge
                         variant="bronze"
                         style="subtle"
                         size="sm"
-                        className="text-xs"
+                        className="text-xs whitespace-nowrap max-w-full truncate"
                       >
                         {format(date, "d MMMM yyyy", { locale: faIR })}
                       </Badge>
                     </div>
-                    <div className="flex-1 space-y-1">
+                    <div className="flex-1 min-w-0 space-y-1">
                       {ranges.map((range, index) => (
                         <div
                           key={index}
-                          className="flex items-center gap-3 text-slate-300"
+                          className="flex items-center gap-2 sm:gap-3 text-slate-300 min-w-0 flex-wrap"
                         >
-                          <span className="text-sm font-mono">{range.open}</span>
-                          <span className="text-slate-500 text-xs">تا</span>
-                          <span className="text-sm font-mono">{range.close}</span>
+                          <span className="text-sm font-mono shrink-0">{range.open}</span>
+                          <span className="text-slate-500 text-xs shrink-0">تا</span>
+                          <span className="text-sm font-mono shrink-0">{range.close}</span>
                         </div>
                       ))}
                     </div>

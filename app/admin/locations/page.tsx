@@ -259,8 +259,8 @@ export default function AdminLocationsPage() {
 
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
           {/* Left Sidebar - Locations List */}
-          <div className="lg:col-span-1 space-y-4">
-            <Card className="glass-premium border-2 border-slate-700/50">
+          <div className="lg:col-span-1 space-y-4 min-w-0">
+            <Card className="glass-premium border-2 border-slate-700/50 min-w-0 overflow-hidden">
               <CardHeader className="border-b border-slate-700/50">
                 <div className="flex items-center justify-between">
                   <CardTitle className="text-xl text-slate-100">مکان‌ها</CardTitle>
@@ -320,9 +320,9 @@ export default function AdminLocationsPage() {
                         </Button>
                       </div>
 
-                      {/* Content */}
-                      <div className="pr-0">
-                        <h3 className="font-semibold text-slate-100 mb-1">
+                      {/* Content - pl-14 reserves space for left-side buttons; min-w-0 prevents overflow */}
+                      <div className="pl-14 pr-0 min-w-0 overflow-hidden">
+                        <h3 className="font-semibold text-slate-100 mb-1 truncate">
                           {location.name}
                         </h3>
                         {location.description && (
@@ -331,7 +331,7 @@ export default function AdminLocationsPage() {
                           </p>
                         )}
                         {location.openingHours && (
-                          <div className="mt-2 pt-2 border-t border-slate-700/50">
+                          <div className="mt-2 pt-2 border-t border-slate-700/50 min-w-0">
                             <OpeningHoursDisplay
                               openingHours={location.openingHours as OpeningHours}
                               showTitle={false}
@@ -351,11 +351,13 @@ export default function AdminLocationsPage() {
           {/* Right Side - Floor Plan Designer */}
           <div className="lg:col-span-4">
             {selectedLocationId ? (
-              <Card className="glass-premium border-2 border-slate-700/50 h-[calc(100vh-12rem)] flex flex-col">
-                <CardHeader className="border-b border-slate-700/50 flex-shrink-0">
-                  <CardTitle className="text-xl text-slate-100 flex items-center gap-2">
-                    <MapPin className="w-5 h-5 text-bronze-400" />
-                    طراحی نقشه کف - {selectedLocation?.name}
+              <Card className="rounded-2xl border-2 border-slate-600/40 bg-dark-100/80 shadow-xl shadow-black/20 h-[calc(100vh-12rem)] flex flex-col overflow-hidden">
+                <CardHeader className="border-b border-slate-600/40 flex-shrink-0 px-6 py-5 bg-slate-800/30">
+                  <CardTitle className="text-xl font-semibold text-slate-100 flex items-center gap-3 tracking-tight">
+                    <span className="flex items-center justify-center w-10 h-10 rounded-xl bg-bronze-500/20 text-bronze-400 border border-bronze-500/30">
+                      <MapPin className="w-5 h-5" />
+                    </span>
+                    طراحی نقشه کف — {selectedLocation?.name}
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="p-0 flex-1 overflow-hidden">
@@ -372,10 +374,13 @@ export default function AdminLocationsPage() {
                 </CardContent>
               </Card>
             ) : (
-              <Card className="glass-premium border-2 border-slate-700/50 h-[calc(100vh-12rem)] flex items-center justify-center">
-                <div className="text-center text-slate-400">
-                  <MapPin className="w-16 h-16 mx-auto mb-4 opacity-50" />
-                  <p>یک مکان را انتخاب کنید تا نقشه کف را طراحی کنید</p>
+              <Card className="rounded-2xl border-2 border-slate-600/40 border-dashed bg-dark-100/40 h-[calc(100vh-12rem)] flex items-center justify-center">
+                <div className="text-center px-8">
+                  <span className="flex items-center justify-center w-20 h-20 rounded-2xl bg-slate-700/30 border border-slate-600/40 mx-auto mb-5 text-slate-500">
+                    <MapPin className="w-10 h-10" />
+                  </span>
+                  <p className="text-slate-400 font-medium text-lg mb-1">نقشه کف مکان</p>
+                  <p className="text-slate-500 text-sm">یک مکان را از لیست انتخاب کنید تا طراحی نقشه کف را شروع کنید</p>
                 </div>
               </Card>
             )}

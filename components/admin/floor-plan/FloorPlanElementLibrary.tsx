@@ -50,9 +50,9 @@ export function FloorPlanElementLibrary({
       width: 300,
       height: 200,
       shape: "rectangle",
-      fill: "#1A7DA1",
+      fill: "#0e7490",
       stroke: "#BA975F",
-      strokeWidth: 3,
+      strokeWidth: 2.5,
       sectionId: sectionId,
     }
     onAddElement(element)
@@ -72,8 +72,8 @@ export function FloorPlanElementLibrary({
       seats,
       tableType,
       shape: tableType === "round" ? "circle" : "rectangle",
-      fill: "#374151",
-      stroke: "#6B7280",
+      fill: "#1e293b",
+      stroke: "#475569",
       strokeWidth: 2,
     }
     onAddElement(element)
@@ -89,8 +89,8 @@ export function FloorPlanElementLibrary({
       width: 200,
       height: 20,
       shape: "rectangle",
-      fill: "#4B5563",
-      stroke: "#6B7280",
+      fill: "#374151",
+      stroke: "#4b5563",
       strokeWidth: 2,
     }
     onAddElement(element)
@@ -107,8 +107,8 @@ export function FloorPlanElementLibrary({
       height: 5,
       swingDirection: "right",
       shape: "rectangle",
-      fill: "#92400E",
-      stroke: "#B45309",
+      fill: "#78350f",
+      stroke: "#b45309",
       strokeWidth: 2,
     }
     onAddElement(element)
@@ -124,8 +124,8 @@ export function FloorPlanElementLibrary({
       width: 200,
       height: 150,
       shape: "rectangle",
-      fill: "#1E3A8A",
-      stroke: "#3B82F6",
+      fill: "#1e40af",
+      stroke: "#2563eb",
       strokeWidth: 2,
     }
     onAddElement(element)
@@ -141,8 +141,8 @@ export function FloorPlanElementLibrary({
       width: 100,
       height: 100,
       shape: "rectangle",
-      fill: "#065F46",
-      stroke: "#10B981",
+      fill: "#065f46",
+      stroke: "#059669",
       strokeWidth: 2,
     }
     onAddElement(element)
@@ -158,8 +158,8 @@ export function FloorPlanElementLibrary({
       width: 100,
       height: 200,
       shape: "rectangle",
-      fill: "#78350F",
-      stroke: "#D97706",
+      fill: "#78350f",
+      stroke: "#ea580c",
       strokeWidth: 2,
     }
     onAddElement(element)
@@ -168,39 +168,40 @@ export function FloorPlanElementLibrary({
   const addStage = () => {
     const element: FloorPlanElement = {
       id: `stage-${Date.now()}`,
-      type: "bar", // Using bar type for stage, or we could add stage type
+      type: "bar",
       layerId: "furniture",
       x: 100,
       y: 100,
       width: 300,
       height: 150,
       shape: "rectangle",
-      fill: "#7C2D12",
-      stroke: "#F97316",
-      strokeWidth: 3,
+      fill: "#9a3412",
+      stroke: "#ea580c",
+      strokeWidth: 2.5,
     }
     onAddElement(element)
   }
 
   return (
-    <div className="p-4 space-y-6">
-      <div className="mb-4">
-        <h3 className="text-lg font-semibold text-slate-100 mb-1">
+    <div className="p-5 space-y-6">
+      <div className="mb-5">
+        <h3 className="text-base font-semibold text-slate-100 tracking-tight mb-1">
           کتابخانه عناصر
         </h3>
-        <p className="text-xs text-slate-400">
-          برای افزودن بخش‌ها و WC، از دکمه‌های زیر استفاده کنید
+        <p className="text-xs text-slate-500 font-medium">
+          بخش‌ها و عناصر را به نقشه اضافه کنید
         </p>
       </div>
 
-      {/* Sections - Show available sections and already-added ones */}
+      {/* Sections */}
       <div>
-        <h4 className="text-sm font-medium text-slate-300 mb-3 flex items-center gap-2">
-          <MapPin className="w-4 h-4 text-bronze-400" />
-          بخش‌ها (Sections)
+        <h4 className="text-sm font-semibold text-slate-300 mb-3 flex items-center gap-2">
+          <span className="flex items-center justify-center w-7 h-7 rounded-lg bg-bronze-500/20 text-bronze-400">
+            <MapPin className="w-4 h-4" />
+          </span>
+          بخش‌ها
         </h4>
         <div className="space-y-2">
-          {/* Available sections (not yet added) */}
           {availableSections.length > 0 && (
             <div className="space-y-2">
               {availableSections.map((section) => (
@@ -209,61 +210,58 @@ export function FloorPlanElementLibrary({
                   variant="secondary"
                   size="sm"
                   onClick={() => addSection(section.id)}
-                  className="w-full flex items-center justify-start gap-2 h-auto py-2 border-bronze-500/30 hover:border-bronze-500"
+                  className="w-full flex items-center justify-start gap-2.5 h-auto py-2.5 rounded-xl border-bronze-500/30 bg-bronze-500/10 hover:border-bronze-500/50 hover:bg-bronze-500/20 text-slate-200 font-medium"
                 >
                   <MapPin className="w-4 h-4 text-bronze-400" />
-                  <span className="text-xs">بخش {section.name}</span>
+                  <span className="text-sm">بخش {section.name}</span>
                 </Button>
               ))}
             </div>
           )}
           
-          {/* Already added sections (disabled) */}
           {addedSections.length > 0 && (
-            <div className="space-y-2 pt-2 border-t border-slate-700">
-              <p className="text-xs text-slate-400 mb-2">بخش‌های اضافه شده:</p>
+            <div className="space-y-2 pt-3 border-t border-slate-600/40">
+              <p className="text-xs font-medium text-slate-500 mb-2">اضافه شده</p>
               {addedSections.map((section) => (
                 <Button
                   key={section.id}
                   variant="outline"
                   size="sm"
                   disabled
-                  className="w-full flex items-center justify-start gap-2 h-auto py-2 text-slate-500 border-slate-700 cursor-not-allowed opacity-50"
+                  className="w-full flex items-center justify-start gap-2.5 h-auto py-2.5 rounded-xl text-slate-500 border-slate-600/40 cursor-not-allowed opacity-60"
                 >
                   <MapPin className="w-4 h-4" />
-                  <span className="text-xs">بخش {section.name} (اضافه شده)</span>
+                  <span className="text-sm">بخش {section.name}</span>
                 </Button>
               ))}
             </div>
           )}
 
-          {/* Create new section button */}
           {onCreateSection && (
             <Button
-              variant="secondary"
+              variant="primary"
               size="sm"
               onClick={onCreateSection}
-              className="w-full flex items-center justify-start gap-2 h-auto py-2 bg-gradient-to-br from-bronze-500 to-bronze-600 hover:from-bronze-400 hover:to-bronze-500 text-white shadow-bronze-glow mt-2"
+              className="w-full flex items-center justify-start gap-2.5 h-auto py-2.5 rounded-xl font-semibold mt-2"
             >
               <MapPin className="w-4 h-4" />
-              <span className="text-xs font-semibold">+ ایجاد بخش جدید</span>
+              <span className="text-sm">+ ایجاد بخش جدید</span>
             </Button>
           )}
 
-          {/* Show message if no sections available */}
           {sections.length === 0 && !onCreateSection && (
-            <p className="text-xs text-slate-500 text-center py-2">
+            <p className="text-xs text-slate-500 text-center py-3 font-medium">
               هیچ بخشی تعریف نشده است
             </p>
           )}
         </div>
       </div>
 
-      {/* Tables - Only show if showTables is true */}
+      {/* Tables */}
       {showTables && (
         <div>
-          <h4 className="text-sm font-medium text-slate-300 mb-3 flex items-center gap-2">
-            <RectangleHorizontal className="w-4 h-4" />
+          <h4 className="text-sm font-semibold text-slate-300 mb-3 flex items-center gap-2">
+            <RectangleHorizontal className="w-4 h-4 text-slate-400" />
             میزها
           </h4>
           <div className="grid grid-cols-2 gap-2">
@@ -273,12 +271,12 @@ export function FloorPlanElementLibrary({
                 variant="secondary"
                 size="sm"
                 onClick={() => addTable(template.seats, template.type)}
-                className="flex flex-col items-center gap-1 h-auto py-3"
+                className="flex flex-col items-center gap-1.5 h-auto py-3 rounded-xl border-slate-600/40 bg-slate-800/50 hover:bg-slate-700/50 font-medium"
               >
                 {template.type === "round" ? (
-                  <Circle className="w-6 h-6" />
+                  <Circle className="w-5 h-5 text-slate-400" />
                 ) : (
-                  <Square className="w-6 h-6" />
+                  <Square className="w-5 h-5 text-slate-400" />
                 )}
                 <span className="text-xs">{template.label}</span>
               </Button>
@@ -289,8 +287,8 @@ export function FloorPlanElementLibrary({
 
       {/* Architectural Elements */}
       <div>
-        <h4 className="text-sm font-medium text-slate-300 mb-3 flex items-center gap-2">
-          <Square className="w-4 h-4" />
+        <h4 className="text-sm font-semibold text-slate-300 mb-3 flex items-center gap-2">
+          <Square className="w-4 h-4 text-slate-400" />
           عناصر معماری
         </h4>
         <div className="grid grid-cols-2 gap-2">
@@ -298,18 +296,18 @@ export function FloorPlanElementLibrary({
             variant="secondary"
             size="sm"
             onClick={addWall}
-            className="flex flex-col items-center gap-1 h-auto py-3"
+            className="flex flex-col items-center gap-1.5 h-auto py-3 rounded-xl border-slate-600/40 bg-slate-800/50 hover:bg-slate-700/50 font-medium"
           >
-            <Square className="w-6 h-6" />
+            <Square className="w-5 h-5 text-slate-400" />
             <span className="text-xs">دیوار</span>
           </Button>
           <Button
             variant="secondary"
             size="sm"
             onClick={addDoor}
-            className="flex flex-col items-center gap-1 h-auto py-3"
+            className="flex flex-col items-center gap-1.5 h-auto py-3 rounded-xl border-slate-600/40 bg-slate-800/50 hover:bg-slate-700/50 font-medium"
           >
-            <DoorOpen className="w-6 h-6" />
+            <DoorOpen className="w-5 h-5 text-slate-400" />
             <span className="text-xs">در</span>
           </Button>
         </div>
@@ -317,8 +315,8 @@ export function FloorPlanElementLibrary({
 
       {/* Functional Areas */}
       <div>
-        <h4 className="text-sm font-medium text-slate-300 mb-3 flex items-center gap-2">
-          <UtensilsCrossed className="w-4 h-4 text-blue-400" />
+        <h4 className="text-sm font-semibold text-slate-300 mb-3 flex items-center gap-2">
+          <UtensilsCrossed className="w-4 h-4 text-slate-400" />
           فضاهای کاربردی
         </h4>
         <div className="grid grid-cols-2 gap-2">
@@ -326,36 +324,36 @@ export function FloorPlanElementLibrary({
             variant="secondary"
             size="sm"
             onClick={addRestroom}
-            className="flex flex-col items-center gap-1 h-auto py-3 border-green-500/30 hover:border-green-500"
+            className="flex flex-col items-center gap-1.5 h-auto py-3 rounded-xl border-green-500/30 bg-green-500/10 hover:bg-green-500/20 font-medium"
           >
-            <Users className="w-6 h-6 text-green-400" />
-            <span className="text-xs">WC / سرویس بهداشتی</span>
+            <Users className="w-5 h-5 text-green-400" />
+            <span className="text-xs">WC</span>
           </Button>
           <Button
             variant="secondary"
             size="sm"
             onClick={addStage}
-            className="flex flex-col items-center gap-1 h-auto py-3 border-orange-500/30 hover:border-orange-500"
+            className="flex flex-col items-center gap-1.5 h-auto py-3 rounded-xl border-orange-500/30 bg-orange-500/10 hover:bg-orange-500/20 font-medium"
           >
-            <Music2 className="w-6 h-6 text-orange-400" />
-            <span className="text-xs">سن / Stage</span>
+            <Music2 className="w-5 h-5 text-orange-400" />
+            <span className="text-xs">سن</span>
           </Button>
           <Button
             variant="secondary"
             size="sm"
             onClick={addKitchen}
-            className="flex flex-col items-center gap-1 h-auto py-3"
+            className="flex flex-col items-center gap-1.5 h-auto py-3 rounded-xl border-slate-600/40 bg-slate-800/50 hover:bg-slate-700/50 font-medium"
           >
-            <UtensilsCrossed className="w-6 h-6" />
+            <UtensilsCrossed className="w-5 h-5 text-slate-400" />
             <span className="text-xs">آشپزخانه</span>
           </Button>
           <Button
             variant="secondary"
             size="sm"
             onClick={addStairs}
-            className="flex flex-col items-center gap-1 h-auto py-3"
+            className="flex flex-col items-center gap-1.5 h-auto py-3 rounded-xl border-slate-600/40 bg-slate-800/50 hover:bg-slate-700/50 font-medium"
           >
-            <TrendingUp className="w-6 h-6" />
+            <TrendingUp className="w-5 h-5 text-slate-400" />
             <span className="text-xs">پله</span>
           </Button>
         </div>

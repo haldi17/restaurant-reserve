@@ -7,10 +7,10 @@ import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils/cn"
 import { useState } from "react"
 
-const mainNav = [
+const mainNav: { href: string; label: string; primary?: boolean; authOnly?: boolean }[] = [
   { href: "/", label: "خانه" },
   { href: "/reservation", label: "رزرو میز", primary: true },
-  { href: "/customer-club", label: "باشگاه مشتریان" },
+  { href: "/my-reservations", label: "رزروهای من", authOnly: true },
 ]
 
 export function SiteHeader() {
@@ -36,6 +36,7 @@ export function SiteHeader() {
         {/* Desktop nav – centered */}
         <nav className="hidden flex-1 items-center justify-center gap-1 md:flex md:gap-2">
           {mainNav.map((item) => {
+            if (item.authOnly && !isAuthenticated) return null
             const isActive = pathname === item.href
             const isReservation = item.primary
             return (
@@ -129,6 +130,7 @@ export function SiteHeader() {
         <div className="md:hidden border-b border-white/5 bg-dark-50/95 backdrop-blur-xl">
           <div className="page-frame flex flex-col gap-1 py-4">
             {mainNav.map((item) => {
+              if (item.authOnly && !isAuthenticated) return null
               const isActive = pathname === item.href
               return (
                 <Link

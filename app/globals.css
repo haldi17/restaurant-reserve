@@ -48,6 +48,25 @@ body {
   font-family: Shabnam, Vazirmatn, sans-serif !important;
 }
 
+/* Staff Panel - Use Shabnam font for everything (same as admin) */
+[data-staff-panel="true"],
+.staff-panel,
+.staff-panel * {
+  font-family: Shabnam, Vazirmatn, sans-serif !important;
+}
+
+/* Login page - same font as admin panel for buttons and card content */
+.login-page-card,
+.login-page-card * {
+  font-family: Shabnam, Vazirmatn, sans-serif !important;
+}
+
+/* Every button uses same font as admin panel */
+button,
+[role="button"] {
+  font-family: Shabnam, Vazirmatn, sans-serif !important;
+}
+
 /* Disable GPU-intensive animations and effects in admin panel */
 [data-admin-panel="true"],
 .admin-panel {
@@ -117,6 +136,74 @@ body {
   letter-spacing: normal !important;
 }
 
+/* Override heading fonts in staff panel - same as admin */
+.staff-panel h1,
+.staff-panel h2,
+.staff-panel h3,
+.staff-panel h4,
+.staff-panel h5,
+.staff-panel h6,
+.staff-panel .h1,
+.staff-panel .h2,
+.staff-panel .h3,
+.staff-panel .h4,
+.staff-panel .h5,
+.staff-panel .h6,
+.staff-panel .h1-persian,
+.staff-panel .h2-persian,
+.staff-panel .h3-persian,
+.staff-panel .h4-persian,
+.staff-panel .h5-persian,
+.staff-panel .h6-persian,
+.staff-panel .display-1,
+.staff-panel .display-2,
+.staff-panel .display-persian,
+.staff-panel [class*="h1"],
+.staff-panel [class*="h2"],
+.staff-panel [class*="h3"],
+.staff-panel [class*="h4"],
+.staff-panel [class*="display"] {
+  font-family: Shabnam, Vazirmatn, sans-serif !important;
+  letter-spacing: normal !important;
+}
+
+/* Reservation flow (client) - use same fonts as admin: Shabnam, Vazirmatn */
+[data-reservation-flow="true"],
+.reservation-flow,
+.reservation-flow * {
+  font-family: Shabnam, Vazirmatn, sans-serif !important;
+}
+
+.reservation-flow h1,
+.reservation-flow h2,
+.reservation-flow h3,
+.reservation-flow h4,
+.reservation-flow h5,
+.reservation-flow h6,
+.reservation-flow .h1,
+.reservation-flow .h2,
+.reservation-flow .h3,
+.reservation-flow .h4,
+.reservation-flow .h5,
+.reservation-flow .h6,
+.reservation-flow .h1-persian,
+.reservation-flow .h2-persian,
+.reservation-flow .h3-persian,
+.reservation-flow .h4-persian,
+.reservation-flow .h5-persian,
+.reservation-flow .h6-persian,
+.reservation-flow .display-1,
+.reservation-flow .display-2,
+.reservation-flow .display-persian,
+.reservation-flow [class*="h1"],
+.reservation-flow [class*="h2"],
+.reservation-flow [class*="h3"],
+.reservation-flow [class*="h4"],
+.reservation-flow [class*="display"] {
+  font-family: Shabnam, Vazirmatn, sans-serif !important;
+  letter-spacing: normal !important;
+}
+
 /* Persian text optimization */
 [lang="fa"], 
 [dir="rtl"] {
@@ -147,6 +234,13 @@ h1, h2, h3, h4, h5, h6,
 /* Admin panel overrides for display classes */
 .admin-panel .display-1,
 .admin-panel .display-2 {
+  font-family: Shabnam, Vazirmatn, sans-serif !important;
+  letter-spacing: normal !important;
+}
+
+/* Staff panel overrides for display classes */
+.staff-panel .display-1,
+.staff-panel .display-2 {
   font-family: Shabnam, Vazirmatn, sans-serif !important;
   letter-spacing: normal !important;
 }
@@ -182,6 +276,13 @@ h1, .h1 {
   letter-spacing: normal !important;
 }
 
+/* Staff panel overrides for h1 */
+.staff-panel h1,
+.staff-panel .h1 {
+  font-family: Shabnam, Vazirmatn, sans-serif !important;
+  letter-spacing: normal !important;
+}
+
 h1-persian, .h1-persian {
   font-family: Shabnam, Vazirmatn, sans-serif;
   font-size: 3rem;
@@ -205,6 +306,13 @@ h2, .h2 {
   letter-spacing: normal !important;
 }
 
+/* Staff panel overrides for h2 */
+.staff-panel h2,
+.staff-panel .h2 {
+  font-family: Shabnam, Vazirmatn, sans-serif !important;
+  letter-spacing: normal !important;
+}
+
 h2-persian, .h2-persian {
   font-family: Shabnam, Vazirmatn, sans-serif;
   font-size: 2.25rem;
@@ -222,6 +330,13 @@ h3, .h3 {
 /* Admin panel overrides for h3 */
 .admin-panel h3,
 .admin-panel .h3 {
+  font-family: Shabnam, Vazirmatn, sans-serif !important;
+  letter-spacing: normal !important;
+}
+
+/* Staff panel overrides for h3 */
+.staff-panel h3,
+.staff-panel .h3 {
   font-family: Shabnam, Vazirmatn, sans-serif !important;
   letter-spacing: normal !important;
 }

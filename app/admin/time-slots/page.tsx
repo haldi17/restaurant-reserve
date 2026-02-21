@@ -61,6 +61,8 @@ interface DisplaySlot {
   isActive: boolean
   isGenerated: boolean // true if generated from opening hours, false if manually created
   isClosed: boolean // true if closed by section closure
+  isReserved: boolean // true if has active reservations
+  reservationCount?: number // number of active reservations
   closureId?: string // ID of the closure if closed
   dbId?: string // ID from database if manually created
   locationId: string | null
@@ -176,6 +178,50 @@ export default function AdminTimeSlotsPage() {
     enabled: !!filterSectionId && filterSectionId !== "all" && !!filterDate,
   })
 
+  // Fetch reservations for the selected date and section to check reserved slots
+  const { data: reservations = [] } = useQuery({
+    queryKey: [
+      "admin",
+      "reservations-for-slots",
+      filterSectionId,
+      filterDate?.toISOString() || null,
+    ],
+    queryFn: async () => {
+      if (!filterDate) {
+        return []
+      }
+      const response = await axios.get("/api/reservations")
+      let reservations = response.data.reservations || []
+      
+      // Filter by date
+      const selectedDateStr = filterDate.toISOString().split("T")[0]
+      reservations = reservations.filter((r: any) => {
+        const rDateStr = new Date(r.date).toISOString().split("T")[0]
+        return rDateStr === selectedDateStr
+      })
+      
+      // Filter by section if selected
+      if (filterSectionId && filterSectionId !== "all") {
+        reservations = reservations.filter((r: any) => r.sectionId === filterSectionId)
+      }
+      
+      // Only return active reservations (not cancelled, not no_show)
+      return reservations.filter((r: any) => r.status !== "cancelled" && r.status !== "no_show")
+    },
+    enabled: !!filterDate,
+  })
+
+  // Create a map of reserved slots: sans -> count
+  const reservedSlotsMap = useMemo(() => {
+    const map = new Map<string, number>()
+    reservations.forEach((r: any) => {
+      if (r.sans) {
+        map.set(r.sans, (map.get(r.sans) || 0) + 1)
+      }
+    })
+    return map
+  }, [reservations])
+
   // Get selected location for generating slots
   const selectedLocation = useMemo(() => {
     if (filterLocationId === "all") return null
@@ -245,6 +291,10 @@ export default function AdminTimeSlotsPage() {
         // If entire day is closed, mark all slots as closed
         const slotIsClosed = isDayClosed || closedSlotsMap.has(sans)
         const slotClosureId = closedSlotsMap.get(sans) || (isDayClosed ? fullDayClosure?.id : undefined)
+        
+        // Check if slot is reserved
+        const reservationCount = reservedSlotsMap.get(sans) || 0
+        const slotIsReserved = reservationCount > 0
 
         if (dbSlot) {
           // Use database slot (manually created/overridden)
@@ -253,6 +303,8 @@ export default function AdminTimeSlotsPage() {
             isActive: dbSlot.isActive && !slotIsClosed, // Inactive if closed
             isGenerated: false,
             isClosed: slotIsClosed,
+            isReserved: slotIsReserved,
+            reservationCount: reservationCount || undefined,
             closureId: slotClosureId,
             dbId: dbSlot.id,
             locationId: dbSlot.locationId,
@@ -268,6 +320,8 @@ export default function AdminTimeSlotsPage() {
             isActive: !slotIsClosed, // Active unless closed
             isGenerated: true,
             isClosed: slotIsClosed,
+            isReserved: slotIsReserved,
+            reservationCount: reservationCount || undefined,
             closureId: slotClosureId,
             locationId: filterLocationId !== "all" ? filterLocationId : null,
             sectionId: filterSectionId !== "all" ? filterSectionId : null,
@@ -290,6 +344,8 @@ export default function AdminTimeSlotsPage() {
       const key = slot.sans
       const slotIsClosed = isDayClosed || closedSlotsMap.has(slot.sans)
       const slotClosureId = closedSlotsMap.get(slot.sans) || (isDayClosed ? fullDayClosure?.id : undefined)
+      const reservationCount = reservedSlotsMap.get(slot.sans) || 0
+      const slotIsReserved = reservationCount > 0
       
       if (!slotsMap.has(key)) {
         slotsMap.set(key, {
@@ -297,6 +353,8 @@ export default function AdminTimeSlotsPage() {
           isActive: slot.isActive && !slotIsClosed, // Inactive if closed
           isGenerated: false,
           isClosed: slotIsClosed,
+          isReserved: slotIsReserved,
+          reservationCount: reservationCount || undefined,
           closureId: slotClosureId,
           dbId: slot.id,
           locationId: slot.locationId,
@@ -317,7 +375,7 @@ export default function AdminTimeSlotsPage() {
         const [bHour, bMin] = b.sans.split(":").map(Number)
         return aHour * 60 + aMin - (bHour * 60 + bMin)
       })
-  }, [generatedSlots, dbTimeSlots, selectedLocation, filterLocationId, filterSectionId, filterDate, sectionClosures])
+    }, [generatedSlots, dbTimeSlots, selectedLocation, filterLocationId, filterSectionId, filterDate, sectionClosures, reservedSlotsMap])
 
   const resetForm = () => {
     setFormData(emptyForm)
@@ -753,23 +811,42 @@ export default function AdminTimeSlotsPage() {
               key={slot.dbId || `generated-${slot.sans}-${index}`}
               variant="glass"
               className={`glass-premium border-2 transition-all hover:scale-[1.02] ${
-                slot.isActive && !slot.isClosed
+                slot.isActive && !slot.isClosed && !slot.isReserved
                   ? "border-bronze-500/30"
                   : "border-slate-700/50 opacity-60"
-              } ${slot.isClosed ? "border-red-500/30" : ""}`}
+              } ${slot.isClosed ? "border-red-500/30" : ""} ${
+                slot.isReserved ? "border-yellow-500/30" : ""
+              }`}
             >
               <CardHeader className="border-b border-slate-700/50 pb-4">
                 <div className="flex items-start justify-between">
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-2">
-                      <Clock className={`w-5 h-5 ${slot.isClosed ? "text-red-400" : "text-bronze-400"}`} />
-                      <CardTitle className={`text-xl ${slot.isClosed ? "text-red-300 line-through" : "text-slate-100"}`}>
+                      <Clock className={`w-5 h-5 ${
+                        slot.isClosed 
+                          ? "text-red-400" 
+                          : slot.isReserved 
+                            ? "text-yellow-400" 
+                            : "text-bronze-400"
+                      }`} />
+                      <CardTitle className={`text-xl ${
+                        slot.isClosed 
+                          ? "text-red-300 line-through" 
+                          : slot.isReserved 
+                            ? "text-yellow-300" 
+                            : "text-slate-100"
+                      }`}>
                         {slot.sans}
                       </CardTitle>
                       {slot.isGenerated && (
                         <Badge variant="blue" style="subtle" size="sm">
                           <Sparkles className="w-3 h-3 ml-1" />
                           تولید شده
+                        </Badge>
+                      )}
+                      {slot.isReserved && (
+                        <Badge variant="warning" style="subtle" size="sm">
+                          {slot.reservationCount} رزرو
                         </Badge>
                       )}
                       {slot.isClosed && (
@@ -782,24 +859,28 @@ export default function AdminTimeSlotsPage() {
                   <div className="flex items-center gap-2">
                     <div className="flex items-center gap-2 px-2 py-1 rounded-md bg-slate-800/50">
                       <Switch
-                        checked={slot.isActive && !slot.isClosed}
+                        checked={slot.isActive && !slot.isClosed && !slot.isReserved}
                         onCheckedChange={() => {
                           toggleSlotMutation.mutate({ slot })
                         }}
-                        disabled={toggleSlotMutation.isPending}
+                        disabled={toggleSlotMutation.isPending || slot.isReserved}
                       />
                       <span className={`text-xs whitespace-nowrap ${
                         slot.isClosed 
                           ? "text-red-400" 
-                          : slot.isActive 
-                            ? "text-slate-400" 
-                            : "text-slate-500"
+                          : slot.isReserved
+                            ? "text-yellow-400"
+                            : slot.isActive 
+                              ? "text-slate-400" 
+                              : "text-slate-500"
                       }`}>
                         {slot.isClosed 
                           ? "بسته شده" 
-                          : slot.isActive 
-                            ? "فعال" 
-                            : "غیرفعال"}
+                          : slot.isReserved
+                            ? `رزرو شده (${slot.reservationCount})`
+                            : slot.isActive 
+                              ? "فعال" 
+                              : "غیرفعال"}
                       </span>
                     </div>
                     {slot.dbId && (
@@ -850,6 +931,20 @@ export default function AdminTimeSlotsPage() {
                   <Badge variant="blue" style="subtle" size="sm">
                     پیش‌فرض
                   </Badge>
+                )}
+                {slot.isReserved && (
+                  <div className="mt-2 p-2 rounded-md bg-yellow-500/10 border border-yellow-500/30">
+                    <p className="text-xs text-yellow-400">
+                      ⚠️ این سانس {slot.reservationCount} رزرو فعال دارد و نمی‌توان آن را غیرفعال کرد
+                    </p>
+                  </div>
+                )}
+                {slot.isClosed && slot.closureId && (
+                  <div className="mt-2 p-2 rounded-md bg-red-500/10 border border-red-500/30">
+                    <p className="text-xs text-red-400">
+                      این سانس بسته شده است
+                    </p>
+                  </div>
                 )}
               </CardContent>
             </Card>

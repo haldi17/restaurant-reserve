@@ -1,8 +1,8 @@
 "use client"
 
 import { use } from "react"
-import { useQuery, useMutation } from "@tanstack/react-query"
-import axios from "axios"
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
+import apiClient from "@/lib/api/axios"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute"
@@ -14,21 +14,32 @@ import { useRouter } from "next/navigation"
 function ReservationDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
   const router = useRouter()
+  const queryClient = useQueryClient()
 
-  const { data, isLoading } = useQuery({
+  const { data: reservationData, isLoading } = useQuery({
     queryKey: ["reservation", id],
     queryFn: async () => {
-      const response = await axios.get(`/api/reservations/${id}`)
-      return response.data.reservation
+      const response = await apiClient.get(`/reservations/${id}`)
+      return response.data as {
+        reservation: Record<string, unknown>
+        cancellation_hours?: number
+        cancellation_policy?: string
+      }
     },
   })
 
+  const data = reservationData?.reservation
+  const cancellationHours = reservationData?.cancellation_hours ?? 6
+  const cancellationPolicy = reservationData?.cancellation_policy ?? ""
+
   const cancelMutation = useMutation({
     mutationFn: async () => {
-      await axios.post(`/api/reservations/${id}/cancel`)
+      await apiClient.post(`/reservations/${id}/cancel`)
     },
     onSuccess: () => {
       toast.success("رزرو با موفقیت لغو شد")
+      queryClient.invalidateQueries({ queryKey: ["reservation", id] })
+      queryClient.invalidateQueries({ queryKey: ["my-reservations"] })
       router.refresh()
     },
     onError: (error: any) => {
@@ -68,10 +79,12 @@ function ReservationDetailPage({ params }: { params: Promise<{ id: string }> }) 
                   <span className="text-gray-400">وضعیت</span>
                   <span
                     className={`font-semibold ${
-                      data.status === "confirmed"
+                      data.status === "confirmed" || data.status === "seated"
                         ? "text-green-400"
-                        : data.status === "cancelled"
+                        : data.status === "cancelled" || data.status === "no_show"
                         ? "text-red-400"
+                        : data.status === "payment_completed"
+                        ? "text-blue-400"
                         : "text-yellow-400"
                     }`}
                   >
@@ -79,6 +92,12 @@ function ReservationDetailPage({ params }: { params: Promise<{ id: string }> }) 
                       ? "تایید شده"
                       : data.status === "cancelled"
                       ? "لغو شده"
+                      : data.status === "no_show"
+                      ? "عدم حضور"
+                      : data.status === "seated"
+                      ? "نشسته"
+                      : data.status === "payment_completed"
+                      ? "پرداخت انجام شده"
                       : "در انتظار پرداخت"}
                   </span>
                 </div>
@@ -101,9 +120,22 @@ function ReservationDetailPage({ params }: { params: Promise<{ id: string }> }) 
                 <div className="flex justify-between">
                   <span className="text-gray-400">سکشن</span>
                   <span className="text-white">
-                    {data.section?.name} - {data.section?.viewType}
+                    {(data.section as { name?: string; viewType?: string })?.name}{" "}
+                    – {(data.section as { name?: string; viewType?: string })?.viewType}
                   </span>
                 </div>
+                {data.guestNotes && (
+                  <div className="rounded-lg bg-slate-800/50 border border-slate-700 p-3">
+                    <p className="text-xs text-slate-400 mb-1">درخواست خاص</p>
+                    <p className="text-sm text-slate-300">{(data as { guestNotes?: string }).guestNotes}</p>
+                  </div>
+                )}
+                {cancellationPolicy && (
+                  <div className="rounded-lg bg-slate-800/50 border border-slate-700 p-3">
+                    <p className="text-xs text-slate-400 mb-1">سیاست لغو رزرو</p>
+                    <p className="text-sm text-slate-300">{cancellationPolicy}</p>
+                  </div>
+                )}
                 {data.payment && (
                   <>
                     <div className="flex justify-between">
@@ -129,20 +161,20 @@ function ReservationDetailPage({ params }: { params: Promise<{ id: string }> }) 
                   </>
                 )}
               </div>
-              {data.status === "pending" && data.payment?.status === "unpaid" && (
+              {data.status === "pending" && (data.payment as { status?: string })?.status === "unpaid" && (
                 <Button
-                  onClick={() => router.push(`/payment/${data.payment.id}`)}
+                  onClick={() => router.push(`/payment/${(data.payment as { id: string }).id}`)}
                   className="w-full"
                 >
                   پرداخت
                 </Button>
               )}
-              {data.status === "pending" && (
+              {(data.status === "pending" || data.status === "confirmed") && (
                 <Button
                   variant="outline"
                   onClick={() => cancelMutation.mutate()}
                   disabled={cancelMutation.isPending}
-                  className="w-full"
+                  className="w-full border-red-500/50 text-red-400 hover:bg-red-500/10"
                 >
                   {cancelMutation.isPending ? "در حال لغو..." : "لغو رزرو"}
                 </Button>

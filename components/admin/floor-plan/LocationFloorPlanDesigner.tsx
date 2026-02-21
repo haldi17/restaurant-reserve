@@ -317,15 +317,16 @@ export function LocationFloorPlanDesigner({
   }
 
   return (
-    <div className="flex flex-col h-full bg-slate-900">
+    <div className="flex flex-col h-full bg-dark-100">
       {/* Header Toolbar */}
-      <div className="flex items-center justify-between p-4 border-b border-slate-700 bg-slate-800/50">
-        <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-600/40 bg-slate-800/40">
+        <div className="flex items-center gap-3">
           <Button
             variant="secondary"
             size="sm"
             onClick={handleUndo}
             disabled={historyIndex <= 0}
+            className="rounded-xl border-slate-600/50 bg-slate-700/40 hover:bg-slate-600/50 text-slate-200 font-medium"
           >
             <Undo2 className="w-4 h-4 ml-2" />
             بازگشت
@@ -335,26 +336,27 @@ export function LocationFloorPlanDesigner({
             size="sm"
             onClick={handleRedo}
             disabled={historyIndex >= history.length - 1}
+            className="rounded-xl border-slate-600/50 bg-slate-700/40 hover:bg-slate-600/50 text-slate-200 font-medium"
           >
             <Redo2 className="w-4 h-4 ml-2" />
             تکرار
           </Button>
-          <div className="w-px h-6 bg-slate-700 mx-2" />
-          <Button variant="secondary" size="sm" onClick={handleZoomOut}>
+          <div className="w-px h-7 bg-slate-600/50 mx-1 rounded-full" />
+          <Button variant="secondary" size="sm" onClick={handleZoomOut} className="rounded-xl border-slate-600/50 bg-slate-700/40 hover:bg-slate-600/50">
             <ZoomOut className="w-4 h-4 ml-2" />
           </Button>
-          <span className="text-sm text-slate-300 min-w-[60px] text-center">
+          <span className="text-sm font-medium text-slate-300 min-w-[52px] text-center tabular-nums">
             {Math.round(zoom * 100)}%
           </span>
-          <Button variant="secondary" size="sm" onClick={handleZoomIn}>
+          <Button variant="secondary" size="sm" onClick={handleZoomIn} className="rounded-xl border-slate-600/50 bg-slate-700/40 hover:bg-slate-600/50">
             <ZoomIn className="w-4 h-4 ml-2" />
           </Button>
-          <Button variant="secondary" size="sm" onClick={handleFitToScreen}>
+          <Button variant="secondary" size="sm" onClick={handleFitToScreen} className="rounded-xl border-slate-600/50 bg-slate-700/40 hover:bg-slate-600/50 text-slate-200 font-medium">
             <Maximize2 className="w-4 h-4 ml-2" />
             مناسب صفحه
           </Button>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
           <Button
             variant="secondary"
             size="sm"
@@ -362,7 +364,7 @@ export function LocationFloorPlanDesigner({
               setShowLayersPanel(false)
               setShowElementLibrary(!showElementLibrary)
             }}
-            className={showElementLibrary ? "bg-bronze-500/20 border-bronze-500 border-2" : ""}
+            className={`rounded-xl font-medium ${showElementLibrary ? "bg-bronze-500/25 border-bronze-500/50 text-bronze-300 shadow-sm" : "border-slate-600/50 bg-slate-700/40 hover:bg-slate-600/50 text-slate-200"}`}
           >
             📚 کتابخانه عناصر
           </Button>
@@ -373,7 +375,7 @@ export function LocationFloorPlanDesigner({
               setShowElementLibrary(false)
               setShowLayersPanel(!showLayersPanel)
             }}
-            className={showLayersPanel ? "bg-blue-500/20 border-blue-500 border-2" : ""}
+            className={`rounded-xl font-medium ${showLayersPanel ? "bg-blue-500/25 border-blue-500/50 text-blue-300 shadow-sm" : "border-slate-600/50 bg-slate-700/40 hover:bg-slate-600/50 text-slate-200"}`}
           >
             لایه‌ها
           </Button>
@@ -383,6 +385,7 @@ export function LocationFloorPlanDesigner({
               size="sm"
               onClick={handleSave}
               disabled={isSaving}
+              className="rounded-xl font-semibold shadow-md"
             >
               <Save className="w-4 h-4 ml-2" />
               {isSaving ? "در حال ذخیره..." : "ذخیره"}
@@ -395,7 +398,7 @@ export function LocationFloorPlanDesigner({
       <div className="flex flex-1 overflow-hidden h-full">
         {/* Left Sidebar - Toolbar */}
         {!readOnly && (
-          <div className="w-16 border-l border-slate-700 bg-slate-800/30 flex-shrink-0 overflow-y-auto">
+          <div className="w-[72px] border-l border-slate-600/40 bg-slate-800/30 shrink-0 overflow-y-auto py-3">
             <FloorPlanToolbar
               activeTool={activeTool}
               onToolChange={setActiveTool}
@@ -425,7 +428,7 @@ export function LocationFloorPlanDesigner({
         </div>
 
         {/* Right Sidebar - Properties & Layers */}
-        <div className="w-64 border-r border-slate-700 bg-slate-800/30 flex flex-col flex-shrink-0 overflow-hidden">
+        <div className="w-72 border-r border-slate-600/40 bg-slate-800/25 flex flex-col shrink-0 overflow-hidden">
           <div className="flex-1 overflow-y-auto overscroll-contain">
             {showLayersPanel ? (
               <FloorPlanLayersPanel
@@ -482,8 +485,9 @@ export function LocationFloorPlanDesigner({
                 }}
               />
             ) : (
-              <div className="p-4 text-center text-slate-400">
-                یک عنصر را انتخاب کنید یا از منو استفاده کنید
+              <div className="p-6 text-center">
+                <p className="text-slate-400 font-medium text-sm mb-1">ویژگی‌های عنصر</p>
+                <p className="text-slate-500 text-xs">یک عنصر را روی نقشه انتخاب کنید یا از کتابخانه استفاده کنید</p>
               </div>
             )}
           </div>
@@ -492,13 +496,13 @@ export function LocationFloorPlanDesigner({
 
       {/* Create Section Dialog */}
       <Dialog open={showCreateSectionDialog} onOpenChange={setShowCreateSectionDialog}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-md rounded-2xl border-slate-600/50 bg-dark-100 shadow-2xl">
           <DialogHeader>
-            <DialogTitle className="text-xl text-slate-100">ایجاد بخش جدید</DialogTitle>
+            <DialogTitle className="text-xl font-semibold text-slate-100 tracking-tight">ایجاد بخش جدید</DialogTitle>
           </DialogHeader>
-          <div className="space-y-4 py-4">
+          <div className="space-y-5 py-2">
             <div className="space-y-2">
-              <Label className="text-slate-300">نام بخش *</Label>
+              <Label className="text-slate-300 font-medium text-sm">نام بخش *</Label>
               <Input
                 type="text"
                 value={newSectionData.name}
@@ -506,37 +510,35 @@ export function LocationFloorPlanDesigner({
                   setNewSectionData({ ...newSectionData, name: e.target.value })
                 }
                 placeholder="مثال: A، B، VIP، تراس"
-                className="w-full"
+                className="w-full rounded-xl border-slate-600/60 bg-slate-800/50 text-slate-100 placeholder:text-slate-500 focus:border-bronze-500/50"
               />
             </div>
             <div className="space-y-2">
-              <div className="space-y-2">
-                <Label className="text-slate-300">نوع دید *</Label>
-                <Select
-                  value={newSectionData.viewType || undefined}
-                  onValueChange={(value) =>
-                    setNewSectionData({
-                      ...newSectionData,
-                      viewType: value,
-                    })
-                  }
-                  required
-                >
-                  <SelectTrigger className="bg-dark-200 border-slate-700">
-                    <SelectValue placeholder="انتخاب نوع دید" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="بدون دید">بدون دید</SelectItem>
-                    <SelectItem value="دید تقریبی">دید تقریبی</SelectItem>
-                    <SelectItem value="دید کامل">دید کامل</SelectItem>
-                    <SelectItem value="دید محدود">دید محدود</SelectItem>
-                    <SelectItem value="دید به سن (شمارش در ظرفیت رویداد)">
-                      دید به سن (شمارش در ظرفیت رویداد)
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <label className="flex items-center gap-2 cursor-pointer">
+              <Label className="text-slate-300 font-medium text-sm">نوع دید *</Label>
+              <Select
+                value={newSectionData.viewType || undefined}
+                onValueChange={(value) =>
+                  setNewSectionData({
+                    ...newSectionData,
+                    viewType: value,
+                  })
+                }
+                required
+              >
+                <SelectTrigger className="rounded-xl bg-slate-800/50 border-slate-600/60 text-slate-100">
+                  <SelectValue placeholder="انتخاب نوع دید" />
+                </SelectTrigger>
+                <SelectContent className="rounded-xl border-slate-600/50">
+                  <SelectItem value="بدون دید">بدون دید</SelectItem>
+                  <SelectItem value="دید تقریبی">دید تقریبی</SelectItem>
+                  <SelectItem value="دید کامل">دید کامل</SelectItem>
+                  <SelectItem value="دید محدود">دید محدود</SelectItem>
+                  <SelectItem value="دید به سن (شمارش در ظرفیت رویداد)">
+                    دید به سن (شمارش در ظرفیت رویداد)
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+              <label className="flex items-center gap-2.5 cursor-pointer pt-1">
                 <input
                   type="checkbox"
                   checked={newSectionData.isActive}
@@ -546,13 +548,13 @@ export function LocationFloorPlanDesigner({
                       isActive: e.target.checked,
                     })
                   }
-                  className="w-4 h-4 rounded border-slate-600 bg-slate-700 text-bronze-500"
+                  className="w-4 h-4 rounded-md border-slate-600 bg-slate-700/80 text-bronze-500 focus:ring-bronze-500/30"
                 />
-                <span className="text-sm text-slate-300">فعال</span>
+                <span className="text-sm text-slate-300 font-medium">فعال</span>
               </label>
             </div>
           </div>
-          <DialogFooter>
+          <DialogFooter className="gap-2 pt-2">
             <Button
               variant="outline"
               onClick={() => {
@@ -563,10 +565,11 @@ export function LocationFloorPlanDesigner({
                   isActive: true,
                 })
               }}
+              className="rounded-xl border-slate-600/50"
             >
               انصراف
             </Button>
-            <Button onClick={handleCreateSection}>
+            <Button onClick={handleCreateSection} className="rounded-xl font-semibold">
               ایجاد بخش
             </Button>
           </DialogFooter>

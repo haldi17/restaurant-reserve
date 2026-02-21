@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/db/prisma"
 import { verifyPaymentCallback, verifyPayment } from "@/lib/payment/band-saman"
 import { sendReservationConfirmation } from "@/lib/sms/dgtech24"
+import { getIO } from "@/lib/websocket/server"
+import { emitReservationInvalidations } from "@/lib/websocket/invalidation"
 
 export async function GET(request: NextRequest) {
   try {
@@ -109,14 +111,21 @@ export async function GET(request: NextRequest) {
       },
     })
 
-    // Update reservation status to confirmed
-    await prisma.reservation.update({
+    // Update reservation status to payment_completed when payment is done
+    const updatedReservation = await prisma.reservation.update({
       where: { id: payment.reservationId },
       data: {
-        status: "confirmed",
+        status: "payment_completed",
         paymentStatus: "paid",
       },
+      include: {
+        section: true,
+      },
     })
+
+    // Emit WebSocket event for query invalidation
+    const io = getIO()
+    emitReservationInvalidations(io, updatedReservation.sectionId)
 
     // Send confirmation SMS
     try {

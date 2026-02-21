@@ -116,13 +116,13 @@ export function SectionFloorPlanDesigner({
               radius: table.radius || undefined,
               rotation,
               shape: table.tableType === "round" ? "circle" : "rectangle",
-              fill: existingTable?.fill || "#374151",
-              stroke: existingTable?.stroke || "#6B7280",
+              fill: existingTable?.fill || "#1e293b",
+              stroke: existingTable?.stroke || "#475569",
               strokeWidth: existingTable?.strokeWidth || 2,
               seats: table.capacity,
               maxSeats: table.maxCapacity || undefined,
               tableType: table.tableType,
-              text: table.name || existingTable?.text || "", // Load table name from database
+              text: table.name || existingTable?.text || "",
             })
           })
           
@@ -417,38 +417,38 @@ export function SectionFloorPlanDesigner({
   }
 
   return (
-    <div className="flex flex-col h-full bg-slate-900">
+    <div className="flex flex-col h-full bg-dark-100">
       {/* Header Toolbar */}
-      <div className="flex items-center justify-between p-4 border-b border-slate-700 bg-slate-800/50">
-        <div className="flex items-center gap-2">
-          {/* Section Info - Capacity Display */}
-          <div className="flex items-center gap-3 px-4 py-2 rounded-lg bg-bronze-500/10 border border-bronze-500/20">
+      <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-600/40 bg-slate-800/40">
+        <div className="flex items-center gap-3 flex-wrap">
+          <div className="flex items-center gap-4 px-4 py-2.5 rounded-xl bg-bronze-500/15 border border-bronze-500/25 shadow-sm">
             <div className="flex items-center gap-2">
-              <span className="text-xs text-slate-400">بخش:</span>
-              <span className="text-sm font-semibold text-bronze-400">{sectionName}</span>
+              <span className="text-xs font-medium text-slate-400">بخش</span>
+              <span className="text-sm font-semibold text-bronze-300 tracking-tight">{sectionName}</span>
             </div>
-            <div className="w-px h-4 bg-slate-700" />
+            <div className="w-px h-5 bg-slate-600/50 rounded-full" />
             <div className="flex items-center gap-2">
-              <span className="text-xs text-slate-400">تعداد میز:</span>
-              <span className="text-sm font-semibold text-slate-200">{tableCount}</span>
+              <span className="text-xs font-medium text-slate-400">میز</span>
+              <span className="text-sm font-semibold text-slate-200 tabular-nums">{tableCount}</span>
             </div>
-            <div className="w-px h-4 bg-slate-700" />
+            <div className="w-px h-5 bg-slate-600/50 rounded-full" />
             <div className="flex items-center gap-2">
-              <span className="text-xs text-slate-400">ظرفیت پایه:</span>
-              <span className="text-sm font-semibold text-slate-200">{totalCapacity} نفر</span>
+              <span className="text-xs font-medium text-slate-400">ظرفیت پایه</span>
+              <span className="text-sm font-semibold text-slate-200 tabular-nums">{totalCapacity} نفر</span>
             </div>
-            <div className="w-px h-4 bg-slate-700" />
+            <div className="w-px h-5 bg-slate-600/50 rounded-full" />
             <div className="flex items-center gap-2">
-              <span className="text-xs text-slate-400">ظرفیت حداکثر:</span>
-              <span className="text-sm font-semibold text-bronze-400">{totalMaxCapacity} نفر</span>
+              <span className="text-xs font-medium text-slate-400">حداکثر</span>
+              <span className="text-sm font-semibold text-bronze-300 tabular-nums">{totalMaxCapacity} نفر</span>
             </div>
           </div>
-          <div className="w-px h-6 bg-slate-700 mx-2" />
+          <div className="w-px h-7 bg-slate-600/50 rounded-full" />
           <Button
             variant="secondary"
             size="sm"
             onClick={handleUndo}
             disabled={historyIndex <= 0}
+            className="rounded-xl border-slate-600/50 bg-slate-700/40 hover:bg-slate-600/50 text-slate-200 font-medium"
           >
             <Undo2 className="w-4 h-4 ml-2" />
             بازگشت
@@ -458,32 +458,34 @@ export function SectionFloorPlanDesigner({
             size="sm"
             onClick={handleRedo}
             disabled={historyIndex >= history.length - 1}
+            className="rounded-xl border-slate-600/50 bg-slate-700/40 hover:bg-slate-600/50 text-slate-200 font-medium"
           >
             <Redo2 className="w-4 h-4 ml-2" />
             تکرار
           </Button>
-          <div className="w-px h-6 bg-slate-700 mx-2" />
-          <Button variant="secondary" size="sm" onClick={handleZoomOut}>
+          <div className="w-px h-7 bg-slate-600/50 rounded-full" />
+          <Button variant="secondary" size="sm" onClick={handleZoomOut} className="rounded-xl border-slate-600/50 bg-slate-700/40 hover:bg-slate-600/50">
             <ZoomOut className="w-4 h-4 ml-2" />
           </Button>
-          <span className="text-sm text-slate-300 min-w-[60px] text-center">
+          <span className="text-sm font-medium text-slate-300 min-w-[52px] text-center tabular-nums">
             {Math.round(zoom * 100)}%
           </span>
-          <Button variant="secondary" size="sm" onClick={handleZoomIn}>
+          <Button variant="secondary" size="sm" onClick={handleZoomIn} className="rounded-xl border-slate-600/50 bg-slate-700/40 hover:bg-slate-600/50">
             <ZoomIn className="w-4 h-4 ml-2" />
           </Button>
-          <Button variant="secondary" size="sm" onClick={handleFitToScreen}>
+          <Button variant="secondary" size="sm" onClick={handleFitToScreen} className="rounded-xl border-slate-600/50 bg-slate-700/40 hover:bg-slate-600/50 text-slate-200 font-medium">
             <Maximize2 className="w-4 h-4 ml-2" />
             مناسب صفحه
           </Button>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
           {!readOnly && (
             <>
               <Button
                 variant="secondary"
                 size="sm"
                 onClick={() => setShowBulkCreator(true)}
+                className="rounded-xl border-slate-600/50 bg-slate-700/40 hover:bg-slate-600/50 text-slate-200 font-medium"
               >
                 <Plus className="w-4 h-4 ml-2" />
                 ایجاد میز گروهی
@@ -493,6 +495,7 @@ export function SectionFloorPlanDesigner({
                 size="sm"
                 onClick={handleSave}
                 disabled={isSaving}
+                className="rounded-xl font-semibold shadow-md"
               >
                 <Save className="w-4 h-4 ml-2" />
                 {isSaving ? "در حال ذخیره..." : "ذخیره"}
@@ -506,7 +509,7 @@ export function SectionFloorPlanDesigner({
       <div className="flex flex-1 overflow-hidden h-full">
         {/* Left Sidebar - Toolbar */}
         {!readOnly && (
-          <div className="w-16 border-l border-slate-700 bg-slate-800/30 flex-shrink-0 overflow-y-auto">
+          <div className="w-[72px] border-l border-slate-600/40 bg-slate-800/30 shrink-0 overflow-y-auto py-3">
             <FloorPlanToolbar
               activeTool={activeTool}
               onToolChange={setActiveTool}
@@ -538,7 +541,7 @@ export function SectionFloorPlanDesigner({
         </div>
 
         {/* Right Sidebar - Properties */}
-        <div className="w-64 border-r border-slate-700 bg-slate-800/30 flex flex-col flex-shrink-0 overflow-hidden">
+        <div className="w-72 border-r border-slate-600/40 bg-slate-800/25 flex flex-col shrink-0 overflow-hidden">
           <div className="flex-1 overflow-y-auto overscroll-contain">
             {selectedElement && !readOnly ? (
               <FloorPlanPropertiesPanel
@@ -593,8 +596,9 @@ export function SectionFloorPlanDesigner({
                 onDelete={handleDeleteSelected}
               />
             ) : (
-              <div className="p-4 text-center text-slate-400">
-                یک میز را انتخاب کنید
+              <div className="p-6 text-center">
+                <p className="text-slate-400 font-medium text-sm mb-1">ویژگی‌های میز</p>
+                <p className="text-slate-500 text-xs">یک میز را روی نقشه انتخاب کنید تا ویرایش کنید</p>
               </div>
             )}
           </div>

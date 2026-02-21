@@ -4,6 +4,7 @@ import { verifyToken } from "@/lib/auth/jwt"
 import { prisma } from "@/lib/db/prisma"
 
 // GET /api/sections/[id]/floor-plan
+// Public read for reservation flow (no auth required). Staff with token are restricted to assigned sections.
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -11,14 +12,7 @@ export async function GET(
   try {
     const { id } = await params
     const token = getAuthToken(request)
-    if (!token) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
-
-    const payload = verifyToken(token)
-    if (!payload) {
-      return NextResponse.json({ error: "Invalid token" }, { status: 401 })
-    }
+    const payload = token ? verifyToken(token) : null
 
     const section = await prisma.section.findUnique({
       where: { id },
@@ -37,8 +31,8 @@ export async function GET(
       )
     }
 
-    // Staff can only see sections they're assigned to
-    if (payload.role === "staff") {
+    // Staff with valid token can only see sections they're assigned to; guests and admin can see any
+    if (payload?.role === "staff") {
       const assignment = await prisma.staffSectionAssignment.findUnique({
         where: {
           staffId_sectionId: {

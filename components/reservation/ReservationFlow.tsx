@@ -23,7 +23,7 @@ type Step = "location" | "date" | "section" | "datetime" | "gueststable" | "conf
 
 export function ReservationFlow() {
   const router = useRouter()
-  const { user } = useAuth()
+  const { user, sendOTP, verifyOTPNoRedirectAsync, isSendingOTP, isVerifyingOTPNoRedirect } = useAuth()
   const searchParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null
   const [step, setStep] = useState<Step>("location")
   const [selectedLocationId, setSelectedLocationId] = useState<string>("")
@@ -44,6 +44,11 @@ export function ReservationFlow() {
   const [selectedSectionId, setSelectedSectionId] = useState<string>("")
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null)
   const [name, setName] = useState<string>(user?.name || "")
+  const [guestNotes, setGuestNotes] = useState<string>("")
+  const [promoCode, setPromoCode] = useState<string>("")
+  const [loginPhone, setLoginPhone] = useState("")
+  const [loginOtp, setLoginOtp] = useState("")
+  const [loginStep, setLoginStep] = useState<"phone" | "otp">("phone")
   const [isTransitioning, setIsTransitioning] = useState(false)
 
   // Fetch locations first (needed for time slots query)
@@ -201,6 +206,8 @@ export function ReservationFlow() {
         tableId: selectedTableId || null,
         name,
         eventId: eventData?.id || null,
+        guestNotes: guestNotes.trim() || null,
+        promoCode: promoCode.trim() || null,
       })
       return response.data
     },
@@ -484,13 +491,18 @@ export function ReservationFlow() {
                         )}
                         <div className="relative flex items-start justify-between">
                           <div className="flex-1">
-                            <div className="flex items-center gap-3 mb-3">
+                            <div className="flex items-center gap-3 mb-3 flex-wrap">
                               <h4 className="h3 font-heading font-bold text-slate-100">
                                 سکشن {section.name}
                               </h4>
                               {section.viewType && (
                                 <Badge variant="outline" size="sm" className="border-bronze-500/50 text-bronze-300">
                                   {section.viewType}
+                                </Badge>
+                              )}
+                              {section.isBestView && (
+                                <Badge variant="outline" size="sm" className="border-amber-500/60 text-amber-300 bg-amber-500/10">
+                                  بهترین دید
                                 </Badge>
                               )}
                             </div>
@@ -661,19 +673,18 @@ export function ReservationFlow() {
                     </div>
                   </div>
 
-                  {/* Table Selection */}
-                  {sectionFloorPlanData && sectionFloorPlanData.tables && sectionFloorPlanData.tables.length > 0 && (
-                    <div className="space-y-4">
-                      <Label className="text-slate-300 text-lg">انتخاب میز (اختیاری)</Label>
-                      <TableSelector
-                        floorPlanData={sectionFloorPlanData.sectionFloorPlan}
-                        tables={sectionFloorPlanData.tables}
-                        selectedTableId={selectedTableId}
-                        onTableSelect={setSelectedTableId}
-                        guestCount={guestCount}
-                      />
-                    </div>
-                  )}
+                  {/* Table Selection - pass sectionId so TableSelector can fetch floor plan */}
+                  <div className="space-y-4">
+                    <Label className="text-slate-300 text-lg">انتخاب میز (اختیاری)</Label>
+                    <TableSelector
+                      sectionId={selectedSectionId}
+                      selectedDate={selectedDate!}
+                      selectedSans={selectedSans}
+                      guestCount={guestCount}
+                      selectedTableId={selectedTableId}
+                      onTableSelect={setSelectedTableId}
+                    />
+                  </div>
 
                   {priceData && (
                     <Card variant="outlined" className="border-bronze-500/30 glass-light animate-scale-in-bounce">
@@ -741,9 +752,102 @@ export function ReservationFlow() {
                     <p className="body-large text-slate-400">لطفا اطلاعات خود را بررسی و تایید کنید</p>
                   </div>
 
+                  {/* Inline login when not authenticated */}
+                  {!user && (
+                    <Card variant="outlined" className="border-slate-700/50 bg-dark-200/30">
+                      <CardHeader>
+                        <CardTitle className="text-slate-100 text-lg">ورود / ثبت نام</CardTitle>
+                        <CardDescription className="text-slate-400">
+                          برای ثبت رزرو وارد شوید یا ثبت نام کنید
+                        </CardDescription>
+                      </CardHeader>
+                      <CardContent className="space-y-4">
+                        {loginStep === "phone" ? (
+                          <>
+                            <div>
+                              <Label className="text-slate-300">شماره موبایل (۱۱ رقم)</Label>
+                              <Input
+                                value={loginPhone}
+                                onChange={(e) => setLoginPhone(e.target.value.replace(/\D/g, "").slice(0, 11))}
+                                placeholder="09xxxxxxxxx"
+                                className="mt-1 h-12 bg-dark-200 border-slate-600"
+                                maxLength={11}
+                              />
+                            </div>
+                            <Button
+                              onClick={() => {
+                                if (loginPhone.length === 11) {
+                                  sendOTP(loginPhone)
+                                  setLoginStep("otp")
+                                } else {
+                                  toast.error("شماره موبایل باید ۱۱ رقم باشد")
+                                }
+                              }}
+                              disabled={isSendingOTP || loginPhone.length !== 11}
+                              className="w-full h-12"
+                            >
+                              {isSendingOTP ? "در حال ارسال..." : "ارسال کد تایید"}
+                            </Button>
+                          </>
+                        ) : (
+                          <>
+                            <div>
+                              <Label className="text-slate-300">کد تایید</Label>
+                              <Input
+                                value={loginOtp}
+                                onChange={(e) => setLoginOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                                placeholder="۶ رقم"
+                                className="mt-1 h-12 bg-dark-200 border-slate-600"
+                                maxLength={6}
+                              />
+                            </div>
+                            <div className="flex gap-2">
+                              <Button
+                                variant="outline"
+                                onClick={() => setLoginStep("phone")}
+                                className="flex-1 h-12"
+                              >
+                                تغییر شماره
+                              </Button>
+                              <Button
+                                onClick={async () => {
+                                  if (loginOtp.length === 6) {
+                                    try {
+                                      await verifyOTPNoRedirectAsync({ phone: loginPhone, code: loginOtp })
+                                      setLoginOtp("")
+                                    } catch (_) {
+                                      // Error already shown by mutation
+                                    }
+                                  } else {
+                                    toast.error("کد تایید ۶ رقم است")
+                                  }
+                                }}
+                                disabled={isVerifyingOTPNoRedirect || loginOtp.length !== 6}
+                                className="flex-1 h-12"
+                              >
+                                {isVerifyingOTPNoRedirect ? "در حال تایید..." : "تایید و ادامه"}
+                              </Button>
+                            </div>
+                          </>
+                        )}
+                      </CardContent>
+                    </Card>
+                  )}
+
+                  {!user && (
+                    <div className="flex justify-center">
+                      <Button variant="outline" onClick={handleBack} className="h-12">
+                        بازگشت
+                      </Button>
+                    </div>
+                  )}
+
+                  {/* Info form and summary - show when logged in */}
+                  {user && (
+                  <>
                   <div className="space-y-6">
                     <div>
-                      <label className="label text-slate-300 block mb-3">نام و نام خانوادگی</label>
+                      <label className="label text-slate-300 block mb-3">نام و نام خانوادگی *</label>
                       <Input
                         value={name}
                         onChange={(e) => setName(e.target.value)}
@@ -755,6 +859,25 @@ export function ReservationFlow() {
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                           </svg>
                         }
+                      />
+                    </div>
+                    <div>
+                      <label className="label text-slate-300 block mb-3">درخواست خاص (اختیاری)</label>
+                      <textarea
+                        value={guestNotes}
+                        onChange={(e) => setGuestNotes(e.target.value)}
+                        placeholder="مثلاً: جشن تولد، میز کنار پنجره، محدودیت غذایی"
+                        className="w-full min-h-[80px] rounded-xl border-2 border-slate-700 bg-dark-200/50 px-4 py-3 text-slate-100 placeholder:text-slate-500 focus:border-bronze-500 focus:outline-none"
+                        rows={3}
+                      />
+                    </div>
+                    <div>
+                      <label className="label text-slate-300 block mb-3">کد تخفیف (اختیاری)</label>
+                      <Input
+                        value={promoCode}
+                        onChange={(e) => setPromoCode(e.target.value)}
+                        placeholder="کد تخفیف را وارد کنید"
+                        className="border-slate-700 bg-dark-200/50"
                       />
                     </div>
 
@@ -869,7 +992,7 @@ export function ReservationFlow() {
                     </Button>
                     <Button
                       onClick={handleSubmit}
-                      disabled={!name || createReservationMutation.isPending}
+                      disabled={!name?.trim() || createReservationMutation.isPending}
                       isLoading={createReservationMutation.isPending}
                       className="flex-1 h-16 text-lg shadow-bronze-premium hover:scale-[1.02] transition-all duration-300"
                       size="lg"
@@ -877,6 +1000,8 @@ export function ReservationFlow() {
                       ثبت رزرو و پرداخت
                     </Button>
                   </div>
+                  </>
+                  )}
                 </div>
               )}
             </div>

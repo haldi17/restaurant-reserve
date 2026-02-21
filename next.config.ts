@@ -5,10 +5,6 @@ const nextConfig: NextConfig = {
     // Disable TypeScript errors during build
     ignoreBuildErrors: true,
   },
-  eslint: {
-    // Optionally disable ESLint during build as well
-    ignoreDuringBuilds: true,
-  },
 };
 
 export default nextConfig;

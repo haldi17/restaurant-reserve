@@ -33,25 +33,25 @@ export function FloorPlanToolbar({
   onToolChange,
 }: FloorPlanToolbarProps) {
   return (
-    <div className="flex flex-col gap-2 p-2">
+    <div className="flex flex-col gap-2 px-2">
       {tools.map((tool) => (
         <button
           key={tool.id}
           onClick={() => onToolChange(tool.id)}
           className={cn(
-            "flex flex-col items-center justify-center gap-1 p-3 rounded-lg transition-all duration-200",
-            "hover:bg-slate-700/50 hover:scale-105",
+            "flex flex-col items-center justify-center gap-1.5 py-3 px-2 rounded-xl transition-all duration-200 font-medium",
+            "hover:bg-slate-600/40 border-2",
             {
-              "bg-bronze-500/20 border-2 border-bronze-500 text-bronze-300": activeTool === tool.id,
-              "bg-slate-800/50 border-2 border-transparent text-slate-400": activeTool !== tool.id,
+              "bg-bronze-500/25 border-bronze-500/50 text-bronze-300 shadow-sm": activeTool === tool.id,
+              "bg-slate-800/40 border-transparent text-slate-400 hover:text-slate-300": activeTool !== tool.id,
             }
           )}
           title={`${tool.label} (${tool.shortcut})`}
         >
           {tool.icon}
-          <span className="text-xs">{tool.label}</span>
+          <span className="text-[11px] leading-tight">{tool.label}</span>
           {tool.shortcut && (
-            <span className="text-[10px] text-slate-500 mt-0.5">
+            <span className="text-[10px] text-slate-500 tabular-nums">
               {tool.shortcut}
             </span>
           )}

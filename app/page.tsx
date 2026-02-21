@@ -622,7 +622,7 @@ export default function Home() {
         </section>
       )}
 
-      {/* SECTION 3: Signature Experience */}
+      {/* SECTION 3: Signature Experience - disabled
       <section className="relative py-32 md:py-40">
         <div className="page-frame">
           <div className="container-wide max-w-6xl">
@@ -679,8 +679,9 @@ export default function Home() {
           </div>
         </div>
       </section>
+      */}
 
-      {/* SECTION 4: Instant Reservation Preview */}
+      {/* SECTION 4: Instant Reservation Preview - disabled
       <section className="relative py-32 md:py-40 bg-gradient-to-b from-transparent via-dark-900/20 to-transparent">
         <div className="page-frame">
           <div className="container-wide max-w-4xl">
@@ -693,6 +694,7 @@ export default function Home() {
           </div>
         </div>
       </section>
+      */}
 
       {/* SECTION 5: Atmosphere Gallery - Horizontal Scroller (فضای کاوو لانژ) */}
       {galleryData?.enabled !== false && (

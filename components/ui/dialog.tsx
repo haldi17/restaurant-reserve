@@ -55,9 +55,13 @@ const DialogContent = React.forwardRef<
       {...props}
     >
       {children}
-      <DialogPrimitive.Close className="absolute right-4 top-4 inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-700/50 hover:text-slate-100 focus:outline-none focus:ring-2 focus:ring-bronze-500/60 disabled:pointer-events-none">
+      <DialogPrimitive.Close
+        className="absolute top-4 inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-700/50 hover:text-slate-100 focus:outline-none focus:ring-2 focus:ring-bronze-500/60 disabled:pointer-events-none"
+        style={{ insetInlineEnd: "1rem" }}
+        aria-label="بستن"
+      >
         <X className="h-4 w-4" />
-        <span className="sr-only">Close</span>
+        <span className="sr-only">بستن</span>
       </DialogPrimitive.Close>
     </DialogPrimitive.Content>
   </DialogPortal>

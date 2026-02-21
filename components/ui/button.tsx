@@ -13,7 +13,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     return (
       <button
         className={cn(
-          "inline-flex items-center justify-center font-heading font-semibold transition-all duration-300 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 relative overflow-hidden group",
+          "inline-flex items-center justify-center font-persian font-semibold transition-all duration-300 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 relative overflow-hidden group",
           {
             // Primary - Bronze gradient with premium effects
             "bg-gradient-bronze text-white shadow-bronze-premium hover:shadow-bronze-premium hover:scale-105 active:scale-100 focus-visible:ring-bronze-500/50": variant === "primary",

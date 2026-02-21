@@ -20,8 +20,10 @@ enum UserRole {
 enum ReservationStatus {
   pending
   confirmed
+  seated
+  payment_completed
   cancelled
-  completed
+  no_show
 }
 
 enum PaymentStatus {
@@ -45,13 +47,21 @@ enum DayType {
   special
 }
 
+enum PromoType {
+  percent
+  fixed
+}
+
 model User {
-  id        String   @id @default(cuid())
-  phone     String   @unique
-  name      String?
-  role      UserRole @default(client)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id           String   @id @default(cuid())
+  phone        String   @unique
+  name         String?
+  role         UserRole @default(client)
+  imageUrl     String?   // Profile/avatar image URL
+  gender       String?   // e.g. "male", "female"
+  passwordHash String?   // bcrypt hashed password (for staff login)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   reservations         Reservation[]
   customerClub         CustomerClub?
@@ -136,8 +146,10 @@ model Reservation {
   guestCount    Int
   sectionId     String
   tableId       String?          // Optional - specific table selected by customer
+  guestNotes    String?          // Special requests: birthday, window table, dietary, etc.
   status        ReservationStatus @default(pending)
   paymentStatus PaymentStatus    @default(unpaid)
+  promoCodeId   String?          // Optional promo applied at booking
   createdAt     DateTime         @default(now())
   updatedAt     DateTime         @updatedAt
 
@@ -148,6 +160,7 @@ model Reservation {
   payment     Payment?
   pricingRule PricingRule? @relation(fields: [pricingRuleId], references: [id])
   pricingRuleId String?
+  promoCode   PromoCode?  @relation(fields: [promoCodeId], references: [id], onDelete: SetNull)
 
   @@index([userId])
   @@index([locationId])
@@ -156,6 +169,7 @@ model Reservation {
   @@index([tableId])
   @@index([status])
   @@index([paymentStatus])
+  @@index([promoCodeId])
 }
 
 model PricingRule {
@@ -208,18 +222,44 @@ model Event {
   @@index([isActive])
 }
 
+model PromoCode {
+  id              String     @id @default(cuid())
+  code            String     @unique
+  type            PromoType  // percent or fixed
+  value           Float      // percent (e.g. 10) or fixed amount
+  minOrderAmount  Float?     // Minimum order to apply (optional)
+  validFrom       DateTime?
+  validTo         DateTime?
+  sectionId       String?    // If set, only for this section
+  eventId         String?    // If set, only for this event (store as string; no FK to avoid circular deps)
+  sans            String?    // Happy-hour: specific time slot
+  usageLimit      Int?       // Max total uses (null = unlimited)
+  usedCount       Int        @default(0)
+  firstBookingOnly Boolean   @default(false)
+  isActive        Boolean    @default(true)
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  reservations    Reservation[]
+
+  @@index([code])
+  @@index([isActive])
+  @@index([validFrom, validTo])
+}
+
 model Payment {
-  id            String        @id @default(cuid())
-  reservationId String        @unique
-  amount        Float
-  coverCharge   Float
-  minSpend      Float
-  status        PaymentStatus @default(unpaid)
-  transactionId String?
-  gatewayResponse Json?       // Store gateway response
-  paidAt        DateTime?
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+  id             String        @id @default(cuid())
+  reservationId  String        @unique
+  amount         Float         // Final charged amount (after discount)
+  discountAmount Float         @default(0) // Discount applied from promo
+  coverCharge    Float
+  minSpend       Float
+  status         PaymentStatus @default(unpaid)
+  transactionId  String?
+  gatewayResponse Json?        // Store gateway response
+  paidAt         DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
 
   reservation Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
 

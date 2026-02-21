@@ -117,8 +117,16 @@ const PersianDatePicker = React.forwardRef<HTMLDivElement, PersianDatePickerProp
 
     const isDateDisabled = (date: Date) => {
       if (disabled) return true
-      if (minDate && date < minDate) return true
-      if (maxDate && date > maxDate) return true
+      // Compare by calendar day only so that "today" is selectable when minDate is today
+      const dayStart = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, 0, 0, 0)
+      if (minDate) {
+        const minDay = new Date(minDate.getFullYear(), minDate.getMonth(), minDate.getDate(), 0, 0, 0, 0)
+        if (dayStart < minDay) return true
+      }
+      if (maxDate) {
+        const maxDay = new Date(maxDate.getFullYear(), maxDate.getMonth(), maxDate.getDate(), 0, 0, 0, 0)
+        if (dayStart > maxDay) return true
+      }
       return false
     }
 

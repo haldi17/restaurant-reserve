@@ -2,9 +2,12 @@ import { NextRequest, NextResponse } from "next/server"
 import { requireAuth, getAuthToken } from "@/lib/auth/middleware"
 import { verifyToken } from "@/lib/auth/jwt"
 import { prisma } from "@/lib/db/prisma"
-import { checkSectionCapacity, checkTotalHallCapacity } from "@/lib/capacity/calculator"
+import { checkSectionCapacity, checkTotalHallCapacity, findAvailableTableForGuests } from "@/lib/capacity/calculator"
 import { calculatePrice } from "@/lib/pricing/engine"
 import { isTimeSlotAvailable } from "@/lib/time-slots/resolver"
+import { getIO } from "@/lib/websocket/server"
+import { emitReservationInvalidations } from "@/lib/websocket/invalidation"
+import { sendReservationConfirmation } from "@/lib/sms/dgtech24"
 import { z } from "zod"
 
 const createReservationSchema = z.object({
@@ -14,8 +17,11 @@ const createReservationSchema = z.object({
   locationId: z.string(),
   sectionId: z.string(),
   tableId: z.string().optional().nullable(),
-  name: z.string().min(1),
+  name: z.string().min(1).optional(), // Optional for regular users, required for staff
+  phone: z.string().optional(), // For staff to link to existing user or create walk-in
   eventId: z.string().optional().nullable(),
+  guestNotes: z.string().optional().nullable(), // Special requests: birthday, window table, dietary, etc.
+  promoCode: z.string().optional().nullable(), // Discount code (e.g. from admin promos)
 })
 
 export async function POST(request: NextRequest) {
@@ -40,9 +46,72 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const { date, sans, guestCount, locationId, sectionId, tableId, name, eventId } = validationResult.data
+    const { date, sans, guestCount, locationId, sectionId, tableId: requestedTableId, name, phone, eventId, guestNotes, promoCode: promoCodeInput } = validationResult.data
 
     const reservationDate = new Date(date)
+
+    // When no table is selected, try to auto-assign one that fits the guest count (so staff/client can see the assigned table)
+    let tableId: string | null = requestedTableId ?? null
+    if (!tableId) {
+      const autoTableId = await findAvailableTableForGuests(
+        sectionId,
+        reservationDate,
+        sans,
+        guestCount
+      )
+      if (autoTableId) tableId = autoTableId
+    }
+    
+    // Debug logging
+    console.log("Reservation request:", {
+      sans,
+      date: reservationDate.toISOString(),
+      sectionId,
+      locationId,
+    })
+
+    // Staff validation: check section access and require name and phone
+    if (payload.role === "staff") {
+      if (!name || name.trim() === "") {
+        return NextResponse.json(
+          { error: "نام مهمان الزامی است" },
+          { status: 400 }
+        )
+      }
+
+      if (!phone || phone.trim() === "") {
+        return NextResponse.json(
+          { error: "شماره تماس مهمان الزامی است" },
+          { status: 400 }
+        )
+      }
+
+      // Validate phone format
+      const phoneRegex = /^09\d{9}$/
+      if (!phoneRegex.test(phone.trim())) {
+        return NextResponse.json(
+          { error: "شماره موبایل باید 11 رقم و با 09 شروع شود" },
+          { status: 400 }
+        )
+      }
+
+      // Check if staff has access to this section
+      const assignment = await prisma.staffSectionAssignment.findUnique({
+        where: {
+          staffId_sectionId: {
+            staffId: payload.userId,
+            sectionId,
+          },
+        },
+      })
+
+      if (!assignment) {
+        return NextResponse.json(
+          { error: "شما دسترسی به این بخش ندارید" },
+          { status: 403 }
+        )
+      }
+    }
 
     // Verify section belongs to location
     const section = await prisma.section.findUnique({
@@ -68,8 +137,17 @@ export async function POST(request: NextRequest) {
     const timeSlotAvailable = await isTimeSlotAvailable(
       sans,
       reservationDate,
-      sectionId
+      sectionId,
+      locationId
     )
+
+    console.log("Time slot availability check:", {
+      sans,
+      available: timeSlotAvailable,
+      date: reservationDate.toISOString(),
+      sectionId,
+      locationId,
+    })
 
     if (!timeSlotAvailable) {
       return NextResponse.json(
@@ -178,18 +256,21 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Check total hall capacity
-    const hallCapacity = await checkTotalHallCapacity(
-      reservationDate,
-      sans,
-      guestCount
-    )
-
-    if (!hallCapacity.available) {
-      return NextResponse.json(
-        { error: "ظرفیت کل سالن کافی نیست" },
-        { status: 400 }
+    // Check total hall capacity only if no specific table is selected
+    // When a table is selected, section capacity check is sufficient
+    if (!tableId) {
+      const hallCapacity = await checkTotalHallCapacity(
+        reservationDate,
+        sans,
+        guestCount
       )
+
+      if (!hallCapacity.available) {
+        return NextResponse.json(
+          { error: "ظرفیت کل سالن کافی نیست" },
+          { status: 400 }
+        )
+      }
     }
 
     // Calculate price using new pricing engine (with sans)
@@ -201,17 +282,162 @@ export async function POST(request: NextRequest) {
       eventId || null
     )
 
+    // Optional promo code: validate and compute discount
+    let discountAmount = 0
+    let promoCodeId: string | null = null
+    if (promoCodeInput && promoCodeInput.trim()) {
+      const code = promoCodeInput.trim()
+      const promo = await prisma.promoCode.findFirst({
+        where: { code: { equals: code, mode: "insensitive" }, isActive: true },
+      })
+      if (!promo) {
+        return NextResponse.json(
+          { error: "کد تخفیف معتبر نیست یا منقضی شده است" },
+          { status: 400 }
+        )
+      }
+      const now = new Date()
+      if (promo.validFrom && now < promo.validFrom) {
+        return NextResponse.json(
+          { error: "کد تخفیف هنوز فعال نشده است" },
+          { status: 400 }
+        )
+      }
+      if (promo.validTo && now > promo.validTo) {
+        return NextResponse.json(
+          { error: "کد تخفیف منقضی شده است" },
+          { status: 400 }
+        )
+      }
+      if (promo.usageLimit != null && promo.usedCount >= promo.usageLimit) {
+        return NextResponse.json(
+          { error: "ظرفیت استفاده از این کد تخفیف به پایان رسیده است" },
+          { status: 400 }
+        )
+      }
+      if (promo.sectionId && promo.sectionId !== sectionId) {
+        return NextResponse.json(
+          { error: "این کد تخفیف برای این سکشن قابل استفاده نیست" },
+          { status: 400 }
+        )
+      }
+      if (promo.eventId && eventId !== promo.eventId) {
+        return NextResponse.json(
+          { error: "این کد تخفیف برای این رویداد قابل استفاده نیست" },
+          { status: 400 }
+        )
+      }
+      if (promo.sans && promo.sans !== sans) {
+        return NextResponse.json(
+          { error: "این کد تخفیف برای این سانس قابل استفاده نیست" },
+          { status: 400 }
+        )
+      }
+      if (promo.minOrderAmount != null && price.finalAmount < promo.minOrderAmount) {
+        return NextResponse.json(
+          { error: `حداقل مبلغ سفارش برای استفاده از این کد ${promo.minOrderAmount.toLocaleString()} تومان است` },
+          { status: 400 }
+        )
+      }
+      const userIdForFirstBooking = payload.role === "staff" ? null : payload.userId
+      if (promo.firstBookingOnly && userIdForFirstBooking) {
+        const previousCount = await prisma.reservation.count({
+          where: { userId: userIdForFirstBooking },
+        })
+        if (previousCount > 0) {
+          return NextResponse.json(
+            { error: "این کد تخفیف فقط برای اولین رزرو قابل استفاده است" },
+            { status: 400 }
+          )
+        }
+      }
+      if (promo.type === "percent") {
+        discountAmount = Math.round((price.finalAmount * promo.value) / 100)
+      } else {
+        discountAmount = Math.min(promo.value, price.finalAmount)
+      }
+      discountAmount = Math.min(discountAmount, price.finalAmount)
+      promoCodeId = promo.id
+    }
+
+    // Handle userId for staff vs regular users
+    let finalUserId: string | null = payload.userId
+
+    if (payload.role === "staff") {
+      // Staff can create reservations for other users or walk-ins
+      if (phone && phone.trim() !== "") {
+        // Try to find existing user by phone
+        const existingUser = await prisma.user.findUnique({
+          where: { phone: phone.trim() },
+        })
+
+        if (existingUser) {
+          finalUserId = existingUser.id
+          // Always update user name if provided (even if empty, to ensure it's saved)
+          if (name !== undefined) {
+            await prisma.user.update({
+              where: { id: existingUser.id },
+              data: { name: name?.trim() || null },
+            })
+          }
+        } else {
+          // Create new user for walk-in reservation
+          // Name is required for staff-created reservations
+          const newUser = await prisma.user.create({
+            data: {
+              phone: phone.trim(),
+              name: name?.trim() || null,
+              role: "client",
+            },
+          })
+          finalUserId = newUser.id
+        }
+      } else {
+        // Walk-in without phone - userId is null
+        finalUserId = null
+      }
+    } else {
+      // Regular user - update name if provided
+      if (name !== undefined) {
+        await prisma.user.update({
+          where: { id: payload.userId },
+          data: { name: name?.trim() || null },
+        })
+      }
+    }
+
+    // Determine reservation status
+    // Staff-created reservations are always confirmed
+    // If auto_confirm_reservations setting is enabled, all reservations go directly to confirmed
+    let reservationStatus: "pending" | "confirmed" = "pending"
+    
+    if (payload.role === "staff") {
+      // Staff-created reservations are always confirmed
+      reservationStatus = "confirmed"
+    } else {
+      // Check if auto-confirm setting is enabled
+      const autoConfirmSetting = await prisma.appSettings.findUnique({
+        where: { key: "auto_confirm_reservations" },
+      })
+      
+      if (autoConfirmSetting && typeof autoConfirmSetting.value === "boolean" && autoConfirmSetting.value === true) {
+        reservationStatus = "confirmed"
+      }
+    }
+
     // Create reservation
     const reservation = await prisma.reservation.create({
       data: {
-        userId: payload.userId,
+        userId: finalUserId,
         locationId,
         date: reservationDate,
         sans,
         guestCount,
         sectionId,
         tableId: tableId || null,
-        status: "pending",
+        guestNotes: guestNotes?.trim() || null,
+        promoCodeId: promoCodeId || null,
+        status: reservationStatus,
         paymentStatus: "unpaid",
         pricingRuleId: price.pricingRuleId,
       },
@@ -223,24 +449,44 @@ export async function POST(request: NextRequest) {
       },
     })
 
-    // Update user name if provided
-    if (name) {
-      await prisma.user.update({
-        where: { id: payload.userId },
-        data: { name },
-      })
-    }
-
     // Create payment record
+    const finalAmount = price.finalAmount - discountAmount
     const payment = await prisma.payment.create({
       data: {
         reservationId: reservation.id,
-        amount: price.finalAmount,
+        amount: finalAmount,
+        discountAmount,
         coverCharge: price.minReservePerPerson * guestCount, // Legacy field compatibility
         minSpend: price.totalBase, // Legacy field compatibility
         status: "unpaid",
       },
     })
+
+    if (promoCodeId) {
+      await prisma.promoCode.update({
+        where: { id: promoCodeId },
+        data: { usedCount: { increment: 1 } },
+      })
+    }
+
+    // Emit WebSocket event for query invalidation
+    const io = getIO()
+    emitReservationInvalidations(io, sectionId)
+
+    // Staff-created reservation: send SMS to customer with reservation details
+    if (payload.role === "staff" && reservation.user?.phone) {
+      try {
+        await sendReservationConfirmation(reservation.user.phone, {
+          date: new Date(reservation.date).toLocaleDateString("fa-IR"),
+          sans: reservation.sans,
+          section: reservation.section?.name ?? "",
+          guestCount: reservation.guestCount,
+        })
+      } catch (smsError) {
+        console.error("Staff reservation SMS error:", smsError)
+        // Do not fail the reservation if SMS fails
+      }
+    }
 
     return NextResponse.json({
       reservation: {
@@ -248,11 +494,12 @@ export async function POST(request: NextRequest) {
         payment,
         price,
       },
-    })
-  } catch (error: any) {
+    });
+  } catch (error) {
     console.error("Create reservation error:", error)
+    const message = error instanceof Error ? error.message : "خطای سرور"
     return NextResponse.json(
-      { error: error.message || "خطای سرور" },
+      { error: message },
       { status: 500 }
     )
   }
@@ -273,6 +520,10 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url)
     const userId = searchParams.get("userId") || payload.userId
     const staffSections = searchParams.get("staffSections") === "true"
+    const sectionId = searchParams.get("sectionId")
+    const dateParam = searchParams.get("date")
+    const sans = searchParams.get("sans")
+    const statusFilter = searchParams.get("status") // "active", "all", or specific status
 
     // Only admins can view other users' reservations
     if (userId !== payload.userId && payload.role !== "admin") {
@@ -289,11 +540,54 @@ export async function GET(request: NextRequest) {
         select: { sectionId: true },
       })
 
-      const sectionIds = assignments.map((a) => a.sectionId)
-      whereClause.sectionId = { in: sectionIds }
+      const assignedSectionIds = assignments.map((a) => a.sectionId)
+      
+      // If specific sectionId is requested, verify staff has access
+      if (sectionId) {
+        if (!assignedSectionIds.includes(sectionId)) {
+          return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+        }
+        whereClause.sectionId = sectionId
+      } else {
+        whereClause.sectionId = { in: assignedSectionIds }
+      }
     } else if (payload.role !== "admin") {
       // Regular users see only their own reservations
       whereClause.userId = userId
+    } else if (sectionId) {
+      // Admin can filter by section
+      whereClause.sectionId = sectionId
+    }
+
+    // Filter by date if provided
+    if (dateParam) {
+      const filterDate = new Date(dateParam)
+      const startOfDay = new Date(filterDate)
+      startOfDay.setHours(0, 0, 0, 0)
+      const endOfDay = new Date(filterDate)
+      endOfDay.setHours(23, 59, 59, 999)
+      
+      whereClause.date = {
+        gte: startOfDay,
+        lte: endOfDay,
+      }
+    }
+
+    // Filter by time slot (sans) if provided
+    if (sans) {
+      whereClause.sans = sans
+    }
+
+    // Filter by status if provided
+    if (statusFilter) {
+      if (statusFilter === "active") {
+        // Active means not cancelled and not no_show
+        whereClause.status = { notIn: ["cancelled", "no_show"] }
+      } else if (statusFilter !== "all") {
+        // Specific status filter
+        whereClause.status = statusFilter
+      }
+      // If "all", don't filter by status
     }
 
     const reservations = await prisma.reservation.findMany({
@@ -322,8 +616,8 @@ export async function GET(request: NextRequest) {
       },
     })
 
-    return NextResponse.json({ reservations })
-  } catch (error: any) {
+    return NextResponse.json({ reservations });
+  } catch (error) {
     console.error("Get reservations error:", error)
     return NextResponse.json(
       { error: "خطای سرور" },

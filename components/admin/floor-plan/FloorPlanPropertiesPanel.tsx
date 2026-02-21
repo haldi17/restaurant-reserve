@@ -56,15 +56,16 @@ export function FloorPlanPropertiesPanel({
   }
 
   return (
-    <div className="p-4 space-y-4">
-      <div className="flex items-center justify-between mb-4 pb-4 border-b border-slate-700">
-        <h3 className="text-lg font-semibold text-slate-100">
+    <div className="p-5 space-y-5">
+      <div className="flex items-center justify-between mb-5 pb-4 border-b border-slate-600/40">
+        <h3 className="text-base font-semibold text-slate-100 tracking-tight">
           ویژگی‌های عنصر
         </h3>
         <div className="flex gap-2">
           <Button
             variant="ghost"
             size="sm"
+            className="rounded-xl text-slate-400 hover:text-slate-200 hover:bg-slate-600/40"
             onClick={() => {
               const newElement = { ...element, id: `${element.id}-copy-${Date.now()}` }
               // This would need to be handled by parent
@@ -72,7 +73,7 @@ export function FloorPlanPropertiesPanel({
           >
             <Copy className="w-4 h-4" />
           </Button>
-          <Button variant="danger" size="sm" onClick={onDelete}>
+          <Button variant="danger" size="sm" onClick={onDelete} className="rounded-xl font-medium">
             <Trash2 className="w-4 h-4 ml-2" />
             حذف
           </Button>
@@ -81,24 +82,24 @@ export function FloorPlanPropertiesPanel({
 
       {/* Position */}
       <div className="space-y-2">
-        <Label className="text-slate-300">موقعیت</Label>
+        <Label className="text-slate-300 font-medium text-sm">موقعیت</Label>
         <div className="grid grid-cols-2 gap-2">
           <div>
-            <Label className="text-xs text-slate-400">X</Label>
+            <Label className="text-xs font-medium text-slate-400">X</Label>
             <Input
               type="number"
               value={element.x}
               onChange={(e) => handleUpdate("x", parseFloat(e.target.value) || 0)}
-              className="bg-slate-800/50 border-slate-700 text-slate-100"
+              className="rounded-xl bg-slate-800/50 border-slate-600/50 text-slate-100 mt-1"
             />
           </div>
           <div>
-            <Label className="text-xs text-slate-400">Y</Label>
+            <Label className="text-xs font-medium text-slate-400">Y</Label>
             <Input
               type="number"
               value={element.y}
               onChange={(e) => handleUpdate("y", parseFloat(e.target.value) || 0)}
-              className="bg-slate-800/50 border-slate-700 text-slate-100"
+              className="rounded-xl bg-slate-800/50 border-slate-600/50 text-slate-100 mt-1"
             />
           </div>
         </div>
@@ -107,31 +108,31 @@ export function FloorPlanPropertiesPanel({
       {/* Dimensions */}
       {(element.width !== undefined || element.height !== undefined) && (
         <div className="space-y-2">
-          <Label className="text-slate-300">ابعاد</Label>
+          <Label className="text-slate-300 font-medium text-sm">ابعاد</Label>
           <div className="grid grid-cols-2 gap-2">
             {element.width !== undefined && (
               <div>
-                <Label className="text-xs text-slate-400">عرض</Label>
+                <Label className="text-xs font-medium text-slate-400">عرض</Label>
                 <Input
                   type="number"
                   value={element.width}
                   onChange={(e) =>
                     handleUpdate("width", parseFloat(e.target.value) || 0)
                   }
-                  className="bg-slate-800/50 border-slate-700 text-slate-100"
+                  className="rounded-xl bg-slate-800/50 border-slate-600/50 text-slate-100 mt-1"
                 />
               </div>
             )}
             {element.height !== undefined && (
               <div>
-                <Label className="text-xs text-slate-400">ارتفاع</Label>
+                <Label className="text-xs font-medium text-slate-400">ارتفاع</Label>
                 <Input
                   type="number"
                   value={element.height}
                   onChange={(e) =>
                     handleUpdate("height", parseFloat(e.target.value) || 0)
                   }
-                  className="bg-slate-800/50 border-slate-700 text-slate-100"
+                  className="rounded-xl bg-slate-800/50 border-slate-600/50 text-slate-100 mt-1"
                 />
               </div>
             )}
@@ -142,38 +143,38 @@ export function FloorPlanPropertiesPanel({
       {/* Radius for circles */}
       {element.radius !== undefined && (
         <div className="space-y-2">
-          <Label className="text-slate-300">شعاع</Label>
+          <Label className="text-slate-300 font-medium text-sm">شعاع</Label>
           <Input
             type="number"
             value={element.radius}
             onChange={(e) =>
               handleUpdate("radius", parseFloat(e.target.value) || 0)
             }
-            className="bg-slate-800/50 border-slate-700 text-slate-100"
+            className="rounded-xl bg-slate-800/50 border-slate-600/50 text-slate-100"
           />
         </div>
       )}
 
       {/* Rotation */}
       <div className="space-y-2">
-        <Label className="text-slate-300">چرخش (درجه)</Label>
+        <Label className="text-slate-300 font-medium text-sm">چرخش (درجه)</Label>
         <Input
           type="number"
           value={element.rotation || 0}
           onChange={(e) =>
             handleUpdate("rotation", parseFloat(e.target.value) || 0)
           }
-          className="bg-slate-800/50 border-slate-700 text-slate-100"
+          className="rounded-xl bg-slate-800/50 border-slate-600/50 text-slate-100"
         />
       </div>
 
       {/* Colors */}
       {element.fill !== undefined && (
         <div className="space-y-2">
-          <Label className="text-slate-300">رنگ پر</Label>
+          <Label className="text-slate-300 font-medium text-sm">رنگ پر</Label>
           <div className="flex gap-2">
             <div
-              className="w-12 h-10 rounded border-2 border-slate-700 cursor-pointer"
+              className="w-11 h-10 rounded-xl border-2 border-slate-600/50 cursor-pointer shrink-0 shadow-inner"
               style={{ backgroundColor: element.fill }}
               onClick={() =>
                 setShowColorPicker(
@@ -182,19 +183,19 @@ export function FloorPlanPropertiesPanel({
               }
             />
             {showColorPicker === "fill" && (
-              <div className="absolute z-50 mt-12 p-2 bg-slate-800 rounded-lg border border-slate-700">
+              <div className="absolute z-50 mt-12 p-2 bg-slate-800 rounded-xl border border-slate-600/50 shadow-xl">
                 <input
                   type="color"
                   value={element.fill}
                   onChange={(e) => handleUpdate("fill", e.target.value)}
-                  className="w-full h-32 cursor-pointer"
+                  className="w-full h-32 cursor-pointer rounded-lg"
                 />
               </div>
             )}
             <Input
               value={element.fill}
               onChange={(e) => handleUpdate("fill", e.target.value)}
-              className="flex-1 bg-slate-800/50 border-slate-700 text-slate-100"
+              className="flex-1 rounded-xl bg-slate-800/50 border-slate-600/50 text-slate-100"
             />
           </div>
         </div>
@@ -202,10 +203,10 @@ export function FloorPlanPropertiesPanel({
 
       {element.stroke !== undefined && (
         <div className="space-y-2">
-          <Label className="text-slate-300">رنگ خط</Label>
+          <Label className="text-slate-300 font-medium text-sm">رنگ خط</Label>
           <div className="flex gap-2">
             <div
-              className="w-12 h-10 rounded border-2 border-slate-700 cursor-pointer"
+              className="w-11 h-10 rounded-xl border-2 border-slate-600/50 cursor-pointer shrink-0 shadow-inner"
               style={{ backgroundColor: element.stroke }}
               onClick={() =>
                 setShowColorPicker(
@@ -214,19 +215,19 @@ export function FloorPlanPropertiesPanel({
               }
             />
             {showColorPicker === "stroke" && (
-              <div className="absolute z-50 mt-12 p-2 bg-slate-800 rounded-lg border border-slate-700">
+              <div className="absolute z-50 mt-12 p-2 bg-slate-800 rounded-xl border border-slate-600/50 shadow-xl">
                 <input
                   type="color"
                   value={element.stroke}
                   onChange={(e) => handleUpdate("stroke", e.target.value)}
-                  className="w-full h-32 cursor-pointer"
+                  className="w-full h-32 cursor-pointer rounded-lg"
                 />
               </div>
             )}
             <Input
               value={element.stroke}
               onChange={(e) => handleUpdate("stroke", e.target.value)}
-              className="flex-1 bg-slate-800/50 border-slate-700 text-slate-100"
+              className="flex-1 rounded-xl bg-slate-800/50 border-slate-600/50 text-slate-100"
             />
           </div>
         </div>
@@ -236,37 +237,31 @@ export function FloorPlanPropertiesPanel({
       {element.type === "table" && (
         <>
           <div className="space-y-2">
-            <Label className="text-slate-300">نام میز</Label>
+            <Label className="text-slate-300 font-medium text-sm">نام میز</Label>
             <Input
               value={element.text || ""}
               onChange={(e) => {
-                // Update local state immediately for responsive typing
                 const newValue = e.target.value
                 handleUpdate("text", newValue)
               }}
               onBlur={async (e) => {
-                // Save name to database when input loses focus
                 const newValue = e.target.value.trim()
                 if (newValue !== (element.text || "")) {
-                  // Update with name field to trigger database save
                   handleUpdate("name", newValue)
                 }
               }}
               onKeyDown={(e) => {
-                // Save on Enter key
-                if (e.key === "Enter") {
-                  e.currentTarget.blur()
-                }
+                if (e.key === "Enter") e.currentTarget.blur()
               }}
               placeholder="مثال: میز VIP 1"
-              className="bg-slate-800/50 border-slate-700 text-slate-100"
+              className="rounded-xl bg-slate-800/50 border-slate-600/50 text-slate-100 placeholder:text-slate-500"
             />
-            <p className="text-xs text-slate-400">
-              نام میز برای نمایش در سیستم و مدیریت منو و سفارشات استفاده می‌شود. تغییرات با دکمه ذخیره اعمال می‌شود.
+            <p className="text-xs text-slate-500 font-medium">
+              نام میز برای نمایش در سیستم استفاده می‌شود. تغییرات با دکمه ذخیره اعمال می‌شود.
             </p>
           </div>
           <div className="space-y-2">
-            <Label className="text-slate-300">ظرفیت پایه (تعداد صندلی)</Label>
+            <Label className="text-slate-300 font-medium text-sm">ظرفیت پایه (تعداد صندلی)</Label>
             <Input
               type="number"
               min="1"
@@ -275,14 +270,12 @@ export function FloorPlanPropertiesPanel({
               onChange={(e) =>
                 handleUpdate("seats", parseInt(e.target.value) || 4)
               }
-              className="bg-slate-800/50 border-slate-700 text-slate-100"
+              className="rounded-xl bg-slate-800/50 border-slate-600/50 text-slate-100"
             />
-            <p className="text-xs text-slate-400">
-              ظرفیت پایه میز بدون اضافه کردن صندلی
-            </p>
+            <p className="text-xs text-slate-500">ظرفیت پایه میز بدون صندلی اضافه</p>
           </div>
           <div className="space-y-2">
-            <Label className="text-slate-300">ظرفیت حداکثر (با صندلی اضافه)</Label>
+            <Label className="text-slate-300 font-medium text-sm">ظرفیت حداکثر (با صندلی اضافه)</Label>
             <Input
               type="number"
               min={element.seats || 4}
@@ -292,20 +285,18 @@ export function FloorPlanPropertiesPanel({
                 handleUpdate("maxSeats", parseInt(e.target.value) || null)
               }
               placeholder={`${element.seats || 4}`}
-              className="bg-slate-800/50 border-slate-700 text-slate-100"
+              className="rounded-xl bg-slate-800/50 border-slate-600/50 text-slate-100 placeholder:text-slate-500"
             />
-            <p className="text-xs text-slate-400">
-              حداکثر ظرفیت با اضافه کردن صندلی (اختیاری - در صورت خالی بودن برابر با ظرفیت پایه است)
-            </p>
+            <p className="text-xs text-slate-500">اختیاری؛ در صورت خالی برابر با ظرفیت پایه است</p>
           </div>
           <div className="space-y-2">
-            <Label className="text-slate-300">نوع میز</Label>
+            <Label className="text-slate-300 font-medium text-sm">نوع میز</Label>
             <select
               value={element.tableType || "round"}
               onChange={(e) =>
                 handleUpdate("tableType", e.target.value as "round" | "square" | "rectangular")
               }
-              className="w-full rounded-xl border-2 border-slate-700 bg-slate-800/50 px-4 py-2 text-slate-100 focus:outline-none focus:border-bronze-500"
+              className="w-full rounded-xl border-2 border-slate-600/50 bg-slate-800/50 px-4 py-2.5 text-slate-100 focus:outline-none focus:border-bronze-500/50 font-medium"
             >
               <option value="round">گرد</option>
               <option value="square">مربع</option>
@@ -319,22 +310,22 @@ export function FloorPlanPropertiesPanel({
       {element.type === "text" && (
         <>
           <div className="space-y-2">
-            <Label className="text-slate-300">متن</Label>
+            <Label className="text-slate-300 font-medium text-sm">متن</Label>
             <Input
               value={element.text || ""}
               onChange={(e) => handleUpdate("text", e.target.value)}
-              className="bg-slate-800/50 border-slate-700 text-slate-100"
+              className="rounded-xl bg-slate-800/50 border-slate-600/50 text-slate-100"
             />
           </div>
           <div className="space-y-2">
-            <Label className="text-slate-300">اندازه فونت</Label>
+            <Label className="text-slate-300 font-medium text-sm">اندازه فونت</Label>
             <Input
               type="number"
               value={element.fontSize || 16}
               onChange={(e) =>
                 handleUpdate("fontSize", parseFloat(e.target.value) || 16)
               }
-              className="bg-slate-800/50 border-slate-700 text-slate-100"
+              className="rounded-xl bg-slate-800/50 border-slate-600/50 text-slate-100"
             />
           </div>
         </>
@@ -344,11 +335,11 @@ export function FloorPlanPropertiesPanel({
       {element.type === "section" && (
         <div className="space-y-3">
           <div className="space-y-2">
-            <Label className="text-slate-300">لینک به بخش</Label>
+            <Label className="text-slate-300 font-medium text-sm">لینک به بخش</Label>
             <select
               value={element.sectionId || ""}
               onChange={(e) => handleUpdate("sectionId", e.target.value || undefined)}
-              className="w-full rounded-xl border-2 border-slate-700 bg-slate-800/50 px-4 py-2 text-slate-100 focus:outline-none focus:border-bronze-500"
+              className="w-full rounded-xl border-2 border-slate-600/50 bg-slate-800/50 px-4 py-2.5 text-slate-100 focus:outline-none focus:border-bronze-500/50 font-medium"
             >
               <option value="">بدون لینک</option>
               {sections.map((section) => (
@@ -357,21 +348,19 @@ export function FloorPlanPropertiesPanel({
                 </option>
               ))}
             </select>
-            <p className="text-xs text-slate-400">
-              با لینک کردن به بخش، این عنصر در رزروها قابل انتخاب خواهد بود
-            </p>
+            <p className="text-xs text-slate-500">با لینک به بخش، این عنصر در رزروها قابل انتخاب است</p>
           </div>
 
           {/* Section Actions */}
           {element.sectionId && linkedSection && (
-            <div className="space-y-2 pt-2 border-t border-slate-700">
-              <Label className="text-slate-300">عملیات بخش</Label>
+            <div className="space-y-2 pt-3 border-t border-slate-600/40">
+              <Label className="text-slate-300 font-medium text-sm">عملیات بخش</Label>
               <div className="flex flex-col gap-2">
                 <Button
                   variant="secondary"
                   size="sm"
                   onClick={() => setShowSectionInfo(true)}
-                  className="w-full justify-start"
+                  className="w-full justify-start rounded-xl font-medium"
                 >
                   <Info className="w-4 h-4 ml-2" />
                   مشاهده اطلاعات بخش
@@ -381,7 +370,7 @@ export function FloorPlanPropertiesPanel({
                     variant="primary"
                     size="sm"
                     onClick={() => onNavigateToSectionDesigner(element.sectionId!)}
-                    className="w-full justify-start"
+                    className="w-full justify-start rounded-xl font-semibold"
                   >
                     <ExternalLink className="w-4 h-4 ml-2" />
                     رفتن به طراحی بخش
@@ -396,10 +385,10 @@ export function FloorPlanPropertiesPanel({
       {/* Section Info Dialog */}
       {element.type === "section" && element.sectionId && (
         <Dialog open={showSectionInfo} onOpenChange={setShowSectionInfo}>
-          <DialogContent className="max-w-2xl">
+          <DialogContent className="max-w-2xl rounded-2xl border-slate-600/50 bg-dark-100 shadow-2xl">
             <DialogHeader>
-              <DialogTitle>اطلاعات بخش {linkedSection?.name || ""}</DialogTitle>
-              <DialogDescription>
+              <DialogTitle className="text-xl font-semibold text-slate-100 tracking-tight">اطلاعات بخش {linkedSection?.name || ""}</DialogTitle>
+              <DialogDescription className="text-slate-400 font-medium">
                 جزئیات کامل بخش انتخاب شده
               </DialogDescription>
             </DialogHeader>
@@ -456,24 +445,24 @@ export function FloorPlanPropertiesPanel({
       {/* Table-specific */}
       {element.type === "table" && (
         <div className="space-y-2">
-          <Label className="text-slate-300">تعداد صندلی</Label>
+          <Label className="text-slate-300 font-medium text-sm">تعداد صندلی</Label>
           <Input
             type="number"
             min="1"
             value={element.seats || 2}
             onChange={(e) => handleUpdate("seats", parseInt(e.target.value) || 2)}
-            className="bg-slate-800/50 border-slate-700 text-slate-100"
+            className="rounded-xl bg-slate-800/50 border-slate-600/50 text-slate-100"
           />
         </div>
       )}
 
       {/* Layer */}
       <div className="space-y-2">
-        <Label className="text-slate-300">لایه</Label>
+        <Label className="text-slate-300 font-medium text-sm">لایه</Label>
         <select
           value={element.layerId}
           onChange={(e) => handleUpdate("layerId", e.target.value)}
-          className="w-full rounded-xl border-2 border-slate-700 bg-slate-800/50 px-4 py-2 text-slate-100 focus:outline-none focus:border-bronze-500"
+          className="w-full rounded-xl border-2 border-slate-600/50 bg-slate-800/50 px-4 py-2.5 text-slate-100 focus:outline-none focus:border-bronze-500/50 font-medium"
         >
           {data.layers.map((layer) => (
             <option key={layer.id} value={layer.id}>
@@ -485,7 +474,7 @@ export function FloorPlanPropertiesPanel({
 
       {/* Opacity */}
       <div className="space-y-2">
-        <Label className="text-slate-300">شفافیت</Label>
+        <Label className="text-slate-300 font-medium text-sm">شفافیت</Label>
         <Input
           type="number"
           min="0"
@@ -495,7 +484,7 @@ export function FloorPlanPropertiesPanel({
           onChange={(e) =>
             handleUpdate("opacity", parseFloat(e.target.value) || 1)
           }
-          className="bg-slate-800/50 border-slate-700 text-slate-100"
+          className="rounded-xl bg-slate-800/50 border-slate-600/50 text-slate-100"
         />
       </div>
     </div>

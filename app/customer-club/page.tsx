@@ -100,7 +100,7 @@ export default function CustomerClubPage() {
                   {customerClubData?.lastBookingDate
                     ? format(
                         new Date(customerClubData.lastBookingDate),
-                        "d MMM yyyy",
+                        "d MMMM yyyy",
                         { locale: faIR }
                       )
                     : "-"}

@@ -96,6 +96,7 @@ export default function AdminSettingsPage() {
     cancellation_hours: 6,
     refund_percentage: 100,
     cancellation_policy: "لغو رزرو فقط تا 6 ساعت قبل از سانس امکان‌پذیر است.",
+    auto_confirm_reservations: false, // Auto-confirm all reservations (skip pending status)
     home_gallery: DEFAULT_HOME_GALLERY as {
       enabled: boolean
       title: string
@@ -185,6 +186,7 @@ export default function AdminSettingsPage() {
         cancellation_policy:
           settings.cancellation_policy ||
           "لغو رزرو فقط تا 6 ساعت قبل از سانس امکان‌پذیر است.",
+        auto_confirm_reservations: settings.auto_confirm_reservations ?? false,
         home_gallery: homeGallery,
         home_testimonials: homeTestimonials,
         home_contact: homeContact,
@@ -417,6 +419,39 @@ export default function AdminSettingsPage() {
                   <p className="text-sm text-slate-300 leading-relaxed">
                     درصد بازگشت وجه در صورت لغو به موقع. مقدار 100 به معنای
                     بازگشت کامل وجه و مقدار 0 به معنای عدم بازگشت وجه است.
+                  </p>
+                </div>
+              </div>
+
+              <div className="h-px bg-gradient-to-r from-transparent via-slate-700 to-transparent" />
+
+              {/* Auto-Confirm Reservations */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="w-5 h-5 text-green-400" />
+                    <Label
+                      htmlFor="auto_confirm_reservations"
+                      className="text-base font-semibold text-slate-200"
+                    >
+                      تایید خودکار رزروها
+                    </Label>
+                  </div>
+                  <Switch
+                    id="auto_confirm_reservations"
+                    checked={formData.auto_confirm_reservations}
+                    onCheckedChange={(checked) =>
+                      setFormData({
+                        ...formData,
+                        auto_confirm_reservations: checked,
+                      })
+                    }
+                  />
+                </div>
+                <div className="flex items-start gap-2 p-3 rounded-lg bg-green-500/10 border border-green-500/20">
+                  <Info className="w-4 h-4 text-green-400 mt-0.5 flex-shrink-0" />
+                  <p className="text-sm text-slate-300 leading-relaxed">
+                    با فعال‌سازی این گزینه، تمام رزروها (حتی رزروهای ایجاد شده توسط مشتریان) به صورت خودکار به وضعیت "تایید شده" تغییر می‌یابند و از وضعیت "در انتظار" عبور نمی‌کنند. همچنین رزروهای ایجاد شده توسط کارکنان همیشه به صورت خودکار تایید می‌شوند.
                   </p>
                 </div>
               </div>

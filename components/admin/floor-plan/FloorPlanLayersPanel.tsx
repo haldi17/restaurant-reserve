@@ -65,10 +65,10 @@ export function FloorPlanLayersPanel({
   }
 
   return (
-    <div className="p-4 space-y-4">
-      <div className="flex items-center justify-between mb-4 pb-4 border-b border-slate-700">
-        <h3 className="text-lg font-semibold text-slate-100">مدیریت لایه‌ها</h3>
-        <Button variant="secondary" size="sm" onClick={addLayer}>
+    <div className="p-5 space-y-5">
+      <div className="flex items-center justify-between mb-5 pb-4 border-b border-slate-600/40">
+        <h3 className="text-base font-semibold text-slate-100 tracking-tight">مدیریت لایه‌ها</h3>
+        <Button variant="secondary" size="sm" onClick={addLayer} className="rounded-xl font-medium">
           <Plus className="w-4 h-4 ml-2" />
           افزودن لایه
         </Button>
@@ -80,9 +80,9 @@ export function FloorPlanLayersPanel({
           .map((layer) => (
             <div
               key={layer.id}
-              className="flex items-center gap-2 p-3 rounded-lg bg-slate-800/50 border border-slate-700"
+              className="flex items-center gap-2.5 p-3 rounded-xl bg-slate-800/50 border border-slate-600/40"
             >
-              <GripVertical className="w-4 h-4 text-slate-500 cursor-move" />
+              <GripVertical className="w-4 h-4 text-slate-500 cursor-move shrink-0" />
               
               {editingLayerId === layer.id ? (
                 <Input
@@ -92,12 +92,12 @@ export function FloorPlanLayersPanel({
                   onKeyDown={(e) => {
                     if (e.key === "Enter") setEditingLayerId(null)
                   }}
-                  className="flex-1 bg-slate-700 border-slate-600 text-slate-100 text-sm"
+                  className="flex-1 rounded-lg bg-slate-700/80 border-slate-600/50 text-slate-100 text-sm font-medium"
                   autoFocus
                 />
               ) : (
                 <span
-                  className="flex-1 text-slate-200 cursor-pointer"
+                  className="flex-1 text-slate-200 font-medium text-sm cursor-pointer"
                   onClick={() => setEditingLayerId(layer.id)}
                 >
                   {layer.name}
@@ -107,7 +107,7 @@ export function FloorPlanLayersPanel({
               <div className="flex items-center gap-1">
                 <button
                   onClick={() => toggleLayerVisibility(layer.id)}
-                  className="p-1.5 rounded hover:bg-slate-700 transition-colors"
+                  className="p-2 rounded-lg hover:bg-slate-600/50 transition-colors"
                   title={layer.visible ? "مخفی کردن" : "نمایش"}
                 >
                   {layer.visible ? (
@@ -118,7 +118,7 @@ export function FloorPlanLayersPanel({
                 </button>
                 <button
                   onClick={() => toggleLayerLock(layer.id)}
-                  className="p-1.5 rounded hover:bg-slate-700 transition-colors"
+                  className="p-2 rounded-lg hover:bg-slate-600/50 transition-colors"
                   title={layer.locked ? "باز کردن" : "قفل کردن"}
                 >
                   {layer.locked ? (
@@ -130,7 +130,7 @@ export function FloorPlanLayersPanel({
                 {data.layers.length > 1 && (
                   <button
                     onClick={() => deleteLayer(layer.id)}
-                    className="p-1.5 rounded hover:bg-red-500/20 transition-colors"
+                    className="p-2 rounded-lg hover:bg-red-500/20 transition-colors"
                     title="حذف لایه"
                   >
                     <Trash2 className="w-4 h-4 text-red-400" />
@@ -141,10 +141,10 @@ export function FloorPlanLayersPanel({
           ))}
       </div>
 
-      <div className="pt-4 border-t border-slate-700">
-        <Label className="text-slate-300 mb-2 block">تنظیمات شبکه</Label>
-        <div className="space-y-2">
-          <label className="flex items-center gap-2 cursor-pointer">
+      <div className="pt-4 border-t border-slate-600/40">
+        <Label className="text-slate-300 font-medium text-sm mb-2 block">تنظیمات شبکه</Label>
+        <div className="space-y-3">
+          <label className="flex items-center gap-2.5 cursor-pointer">
             <input
               type="checkbox"
               checked={data.canvas.grid.enabled}
@@ -156,12 +156,12 @@ export function FloorPlanLayersPanel({
                   },
                 })
               }
-              className="w-4 h-4 rounded border-slate-600 bg-slate-700 text-bronze-500"
+              className="w-4 h-4 rounded-md border-slate-600 bg-slate-700/80 text-bronze-500 focus:ring-bronze-500/30"
             />
-            <span className="text-sm text-slate-300">نمایش شبکه</span>
+            <span className="text-sm text-slate-300 font-medium">نمایش شبکه</span>
           </label>
           <div>
-            <Label className="text-xs text-slate-400">اندازه شبکه</Label>
+            <Label className="text-xs font-medium text-slate-400">اندازه شبکه</Label>
             <Input
               type="number"
               value={data.canvas.grid.size}
@@ -176,7 +176,7 @@ export function FloorPlanLayersPanel({
                   },
                 })
               }
-              className="bg-slate-800/50 border-slate-700 text-slate-100"
+              className="rounded-xl bg-slate-800/50 border-slate-600/50 text-slate-100 mt-1"
             />
           </div>
         </div>

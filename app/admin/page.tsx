@@ -1,13 +1,22 @@
 "use client"
 
-import { useQuery } from "@tanstack/react-query"
+import { useEffect } from "react"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import axios from "axios"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
+import { useWebSocket } from "@/hooks/useWebSocket"
+import { useWebSocketQueryInvalidation } from "@/hooks/useWebSocketQueryInvalidation"
 import { format } from "date-fns-jalali"
 import { faIR } from "date-fns-jalali/locale"
 
 export default function AdminDashboard() {
+  const { socket } = useWebSocket()
+  const queryClient = useQueryClient()
+
+  // Use centralized WebSocket query invalidation
+  useWebSocketQueryInvalidation()
+
   const { data: stats } = useQuery({
     queryKey: ["admin", "stats"],
     queryFn: async () => {
@@ -96,6 +105,9 @@ export default function AdminDashboard() {
     },
   ]
 
+  // Note: Query invalidation is handled by useWebSocketQueryInvalidation hook
+  // React Query will automatically refetch when queries are invalidated
+
   return (
     <div className="min-h-screen bg-dark-50">
       <div className="mb-12">
@@ -153,7 +165,7 @@ export default function AdminDashboard() {
                     className="border-b border-slate-800 bg-dark-200/50 hover:bg-dark-300 hover:border-r-4 hover:border-r-bronze-500 transition-all duration-200"
                   >
                     <td className="p-4 body text-slate-200">
-                      {format(new Date(reservation.date), "d MMM yyyy", {
+                      {format(new Date(reservation.date), "d MMMM yyyy", {
                         locale: faIR,
                       })}
                     </td>
@@ -167,10 +179,12 @@ export default function AdminDashboard() {
                     <td className="p-4">
                       <Badge
                         variant={
-                          reservation.status === "confirmed"
+                          reservation.status === "confirmed" || reservation.status === "seated"
                             ? "success"
                             : reservation.status === "cancelled"
                             ? "error"
+                            : reservation.status === "payment_completed"
+                            ? "blue"
                             : "warning"
                         }
                         size="sm"
@@ -179,6 +193,10 @@ export default function AdminDashboard() {
                           ? "تایید شده"
                           : reservation.status === "cancelled"
                           ? "لغو شده"
+                          : reservation.status === "seated"
+                          ? "نشسته"
+                          : reservation.status === "payment_completed"
+                          ? "پرداخت انجام شده"
                           : "در انتظار"}
                       </Badge>
                     </td>

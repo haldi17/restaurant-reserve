@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server"
 import { getAuthToken } from "@/lib/auth/middleware"
 import { verifyToken } from "@/lib/auth/jwt"
 import { prisma } from "@/lib/db/prisma"
+import { getIO } from "@/lib/websocket/server"
+import { emitReservationInvalidations } from "@/lib/websocket/invalidation"
 
 export async function GET(
   request: NextRequest,
@@ -46,7 +48,27 @@ export async function GET(
       return NextResponse.json({ error: "Forbidden" }, { status: 403 })
     }
 
-    return NextResponse.json({ reservation })
+    // Include cancellation policy from admin settings (for display and cancel eligibility)
+    const [hoursSetting, policySetting] = await Promise.all([
+      prisma.appSettings.findUnique({ where: { key: "cancellation_hours" } }),
+      prisma.appSettings.findUnique({ where: { key: "cancellation_policy" } }),
+    ])
+    const cancellationHours =
+      typeof hoursSetting?.value === "number"
+        ? hoursSetting.value
+        : typeof hoursSetting?.value === "string"
+          ? parseInt(hoursSetting.value, 10)
+          : 6
+    const cancellation_policy =
+      typeof policySetting?.value === "string"
+        ? policySetting.value
+        : "لغو رزرو فقط تا چند ساعت قبل از سانس امکان‌پذیر است."
+
+    return NextResponse.json({
+      reservation,
+      cancellation_hours: Number.isFinite(cancellationHours) ? cancellationHours : 6,
+      cancellation_policy,
+    })
   } catch (error: any) {
     console.error("Get reservation error:", error)
     return NextResponse.json(
@@ -112,7 +134,7 @@ export async function PATCH(
     }
 
     // Validate status
-    const validStatuses = ["pending", "confirmed", "cancelled", "completed"]
+    const validStatuses = ["pending", "confirmed", "seated", "payment_completed", "cancelled", "no_show"]
     if (status && !validStatuses.includes(status)) {
       return NextResponse.json(
         { error: "وضعیت نامعتبر است" },
@@ -126,19 +148,20 @@ export async function PATCH(
         ...(status && { status }),
       },
       include: {
-        location: true,
-        section: true,
-        table: true,
-        payment: true,
-        user: {
-          select: {
-            id: true,
-            name: true,
-            phone: true,
+        user: true,
+        section: {
+          include: {
+            location: true,
           },
         },
+        table: true,
+        payment: true,
       },
     })
+
+    // Emit WebSocket event for query invalidation
+    const io = getIO()
+    emitReservationInvalidations(io, updatedReservation.sectionId)
 
     return NextResponse.json({ reservation: updatedReservation })
   } catch (error: any) {

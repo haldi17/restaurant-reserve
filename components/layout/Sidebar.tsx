@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { cn } from "@/lib/utils/cn"
+import { Button } from "@/components/ui/button"
 
 export interface SidebarItem {
   href: string
@@ -21,9 +22,10 @@ interface SidebarProps {
   backToSiteHref?: string
   backToSiteLabel?: string
   className?: string
+  onLogout?: () => void
 }
 
-export function Sidebar({ brandLabel, items, backToSiteHref, backToSiteLabel = "برگشت به سایت", className }: SidebarProps) {
+export function Sidebar({ brandLabel, items, backToSiteHref, backToSiteLabel = "برگشت به سایت", className, onLogout }: SidebarProps) {
   const pathname = usePathname()
 
   return (
@@ -49,87 +51,116 @@ export function Sidebar({ brandLabel, items, backToSiteHref, backToSiteLabel = "
       {/* Nav */}
       <nav className="flex-1 overflow-y-auto py-6 px-4">
         <p className="sidebar-nav-label px-3 mb-4">منو</p>
-        <div className="space-y-6">
+        <div className="space-y-4">
           {items.map((item, index) => {
             // Check if it's a group
             if ("items" in item) {
               const group = item as SidebarGroup
+              const hasActiveItem = group.items.some((groupItem) => pathname === groupItem.href)
+              
               return (
-                <div key={`group-${index}`} className="space-y-2">
+                <div key={`group-${index}`} className="space-y-1">
+                  {/* Group Header - subtle and elegant */}
                   {group.label && (
-                    <p className="sidebar-nav-label px-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                      {group.label}
-                    </p>
+                    <div className="px-4 py-2.5 mb-1">
+                      <div className="flex items-center gap-2">
+                        <div className="h-px flex-1 bg-gradient-to-l from-transparent via-slate-600 to-transparent" />
+                        <p className="text-xs font-medium text-slate-500 uppercase tracking-widest whitespace-nowrap">
+                          {group.label}
+                        </p>
+                        <div className="h-px flex-1 bg-gradient-to-r from-transparent via-slate-600 to-transparent" />
+                      </div>
+                    </div>
                   )}
-                  <ul className="space-y-1">
-                    {group.items.map((groupItem) => {
-                      const isActive = pathname === groupItem.href
-                      return (
-                        <li key={groupItem.href}>
-                          <Link
-                            href={groupItem.href}
-                            className={cn(
-                              "sidebar-nav-item flex items-center gap-3 rounded-xl px-4 py-3 no-underline transition-all duration-200",
-                              "border-l-2 border-transparent",
-                              isActive
-                                ? "bg-bronze-500/15 text-bronze-400 border-l-bronze-500"
-                                : "text-slate-400 hover:bg-dark-200/80 hover:text-slate-200"
+                  {/* Submenu items - indented with connecting line */}
+                  <div className="relative mr-6 space-y-0.5">
+                    {/* Vertical connecting line */}
+                    <div className="absolute right-0 top-0 bottom-2 w-px bg-gradient-to-b from-slate-600/50 via-slate-600/30 to-transparent" />
+                    <ul className="space-y-0.5">
+                      {group.items.map((groupItem, itemIndex) => {
+                        const isActive = pathname === groupItem.href
+                        const isLast = itemIndex === group.items.length - 1
+                        return (
+                          <li key={groupItem.href} className="relative">
+                            {/* Horizontal connector line */}
+                            <div className="absolute right-0 top-1/2 w-6 h-px bg-gradient-to-l from-slate-600/50 to-transparent" />
+                            {/* Dot connector */}
+                            {!isLast && (
+                              <div className="absolute right-0 top-1/2 w-1.5 h-1.5 -translate-y-1/2 rounded-full bg-slate-600/40" />
                             )}
-                          >
-                            <span
+                            <Link
+                              href={groupItem.href}
                               className={cn(
-                                "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors",
-                                isActive ? "bg-bronze-500/20 text-bronze-400" : "text-slate-500"
+                                "sidebar-nav-item flex items-center gap-2.5 rounded-lg px-3 py-2 no-underline transition-all duration-200 relative",
+                                "mr-6",
+                                isActive
+                                  ? "bg-gradient-to-l from-bronze-500/15 to-transparent text-bronze-400"
+                                  : "text-slate-500 hover:bg-dark-200/50 hover:text-slate-300"
                               )}
                             >
-                              {groupItem.icon}
-                            </span>
-                            <span>{groupItem.label}</span>
-                          </Link>
-                        </li>
-                      )
-                    })}
-                  </ul>
+                              <span
+                                className={cn(
+                                  "flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors text-xs",
+                                  isActive 
+                                    ? "bg-bronze-500/20 text-bronze-400" 
+                                    : "text-slate-500"
+                                )}
+                              >
+                                {groupItem.icon}
+                              </span>
+                              <span className="text-sm">{groupItem.label}</span>
+                              {isActive && (
+                                <div className="absolute right-0 top-1/2 -translate-y-1/2 w-0.5 h-5 bg-bronze-500 rounded-l-full" />
+                              )}
+                            </Link>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  </div>
                 </div>
               )
             } else {
-              // Regular item
+              // Regular item - more prominent styling
               const sidebarItem = item as SidebarItem
               const isActive = pathname === sidebarItem.href
               return (
-                <ul key={sidebarItem.href} className="space-y-1">
-                  <li>
-                    <Link
-                      href={sidebarItem.href}
+                <div key={sidebarItem.href} className="space-y-1">
+                  <Link
+                    href={sidebarItem.href}
+                    className={cn(
+                      "sidebar-nav-item flex items-center gap-3 rounded-xl px-4 py-3 no-underline transition-all duration-200",
+                      "border-l-2 border-transparent relative",
+                      isActive
+                        ? "bg-gradient-to-l from-bronze-500/20 via-bronze-500/10 to-transparent text-bronze-400 border-l-bronze-500 shadow-bronze-glow/20"
+                        : "text-slate-300 hover:bg-dark-200/80 hover:text-slate-100 hover:border-l-slate-600"
+                    )}
+                  >
+                    <span
                       className={cn(
-                        "sidebar-nav-item flex items-center gap-3 rounded-xl px-4 py-3 no-underline transition-all duration-200",
-                        "border-l-2 border-transparent",
-                        isActive
-                          ? "bg-bronze-500/15 text-bronze-400 border-l-bronze-500"
-                          : "text-slate-400 hover:bg-dark-200/80 hover:text-slate-200"
+                        "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-all duration-200",
+                        isActive 
+                          ? "bg-gradient-bronze text-white shadow-bronze-glow/30" 
+                          : "text-slate-400 bg-slate-700/40"
                       )}
                     >
-                      <span
-                        className={cn(
-                          "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors",
-                          isActive ? "bg-bronze-500/20 text-bronze-400" : "text-slate-500"
-                        )}
-                      >
-                        {sidebarItem.icon}
-                      </span>
-                      <span>{sidebarItem.label}</span>
-                    </Link>
-                  </li>
-                </ul>
+                      {sidebarItem.icon}
+                    </span>
+                    <span className="font-medium">{sidebarItem.label}</span>
+                    {isActive && (
+                      <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-8 bg-gradient-to-b from-bronze-500 to-bronze-400 rounded-r-full shadow-bronze-glow/50" />
+                    )}
+                  </Link>
+                </div>
               )
             }
           })}
         </div>
       </nav>
 
-      {/* Footer: back to site + accent */}
-      {backToSiteHref && (
-        <div className="shrink-0 border-t border-white/5 p-4">
+      {/* Footer: back to site + logout + accent */}
+      <div className="shrink-0 border-t border-white/5 p-4 space-y-2">
+        {backToSiteHref && (
           <Link
             href={backToSiteHref}
             className="sidebar-nav-item flex items-center gap-3 rounded-xl px-4 py-3 text-slate-400 no-underline hover:bg-dark-200/80 hover:text-slate-200 transition-colors"
@@ -139,8 +170,20 @@ export function Sidebar({ brandLabel, items, backToSiteHref, backToSiteLabel = "
             </svg>
             {backToSiteLabel}
           </Link>
-        </div>
-      )}
+        )}
+        {onLogout && (
+          <Button
+            variant="ghost"
+            onClick={onLogout}
+            className="w-full justify-start gap-3 rounded-xl px-4 py-3 text-slate-400 hover:bg-red-500/10 hover:text-red-400 transition-colors"
+          >
+            <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+            </svg>
+            خروج
+          </Button>
+        )}
+      </div>
       <div className="shrink-0 h-1 bg-gradient-to-l from-bronze-500/30 via-blue-500/30 to-transparent" />
     </aside>
   )

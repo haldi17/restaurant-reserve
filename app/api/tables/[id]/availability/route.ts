@@ -32,6 +32,12 @@ export async function GET(
     }
 
     const date = new Date(dateParam)
+    
+    // Create date boundaries without mutating the original date
+    const startOfDay = new Date(date)
+    startOfDay.setHours(0, 0, 0, 0)
+    const endOfDay = new Date(date)
+    endOfDay.setHours(23, 59, 59, 999)
 
     const table = await prisma.table.findUnique({
       where: { id },
@@ -60,12 +66,20 @@ export async function GET(
       where: {
         tableId: id,
         date: {
-          gte: new Date(date.setHours(0, 0, 0, 0)),
-          lt: new Date(date.setHours(23, 59, 59, 999)),
+          gte: startOfDay,
+          lte: endOfDay,
         },
         sans,
         status: {
           in: ["pending", "confirmed"],
+        },
+      },
+      include: {
+        user: {
+          select: {
+            name: true,
+            phone: true,
+          },
         },
       },
     })
@@ -74,7 +88,11 @@ export async function GET(
       return NextResponse.json({
         available: false,
         reason: "میز در این زمان رزرو شده است",
-        reservation: existingReservation,
+        reservation: {
+          id: existingReservation.id,
+          guestCount: existingReservation.guestCount,
+          user: existingReservation.user,
+        },
       })
     }
 
@@ -83,8 +101,8 @@ export async function GET(
       where: {
         sectionId: table.sectionId,
         date: {
-          gte: new Date(date.setHours(0, 0, 0, 0)),
-          lt: new Date(date.setHours(23, 59, 59, 999)),
+          gte: startOfDay,
+          lte: endOfDay,
         },
         OR: [
           { sans: null }, // Entire day closed
