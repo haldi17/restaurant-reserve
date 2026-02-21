@@ -68,8 +68,9 @@ export default function AdminStaffPage() {
   const [addGender, setAddGender] = useState<string>("none")
   const [addPassword, setAddPassword] = useState("")
   const [addConfirmPassword, setAddConfirmPassword] = useState("")
+  const [addRole, setAddRole] = useState<"staff" | "kitchen">("staff")
 
-  const { data: staffData } = useQuery({
+  const { data: staffData, isLoading: isLoadingStaff } = useQuery({
     queryKey: ["admin", "staff"],
     queryFn: async () => {
       const response = await axios.get("/api/admin/staff")
@@ -77,7 +78,7 @@ export default function AdminStaffPage() {
     },
   })
 
-  const { data: sectionsData } = useQuery({
+  const { data: sectionsData, isLoading: isLoadingSections } = useQuery({
     queryKey: ["admin", "sections-all"],
     queryFn: async () => {
       const response = await axios.get("/api/sections?includeInactive=1")
@@ -85,7 +86,7 @@ export default function AdminStaffPage() {
     },
   })
 
-  const { data: locationsData } = useQuery({
+  const { data: locationsData, isLoading: isLoadingLocations } = useQuery({
     queryKey: ["admin", "locations"],
     queryFn: async () => {
       const response = await axios.get("/api/locations?active=1")
@@ -179,11 +180,12 @@ export default function AdminStaffPage() {
       imageUrl?: string | null
       gender?: string
       password?: string
+      role?: "staff" | "kitchen"
     }) => {
       const { data } = await axios.post("/api/admin/staff", payload)
       return data.staff
     },
-    onSuccess: (data: any) => {
+    onSuccess: (data: any, variables) => {
       queryClient.invalidateQueries({ queryKey: ["admin", "staff"] })
       setAddStaffOpen(false)
       const newStaffId = data?.id
@@ -191,9 +193,10 @@ export default function AdminStaffPage() {
       setAddName("")
       setAddImageUrl(null)
       setAddGender("none")
+      setAddRole("staff")
       toast.success("کارمند اضافه شد")
-      // Optionally open assign dialog for new staff
-      if (newStaffId) {
+      // Open assign dialog only for staff (not kitchen)
+      if (newStaffId && variables.role !== "kitchen") {
         setTimeout(() => {
           openAssignDialog(newStaffId)
         }, 300)
@@ -280,6 +283,7 @@ export default function AdminStaffPage() {
 
   const staff = staffData || []
   const sections = sectionsData || []
+  const isLoading = isLoadingStaff || isLoadingSections || isLoadingLocations
 
   const openEditDialog = (s: any) => {
     setEditingStaff({
@@ -356,10 +360,11 @@ export default function AdminStaffPage() {
     createStaffMutation.mutate({
       phone,
       name: addName.trim() || undefined,
-      sectionIds: [], // No sections assigned in form, use modal instead
+      sectionIds: [],
       imageUrl: addImageUrl || undefined,
       gender: addGender === "none" ? undefined : (addGender as string),
       password: addPassword || undefined,
+      role: addRole,
     })
   }
 
@@ -510,10 +515,18 @@ export default function AdminStaffPage() {
     return response.data.url
   }
 
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-[300px]">
+        <div className="text-slate-400">در حال بارگذاری...</div>
+      </div>
+    )
+  }
+
   return (
     <div className="p-6">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-3xl font-bold text-gold">مدیریت کارکنان</h1>
+        <h1 className="h1-persian text-gradient-bronze mb-2">مدیریت کارکنان</h1>
         <Button
           className="gap-2"
           onClick={() => setAddStaffOpen(true)}
@@ -621,6 +634,9 @@ export default function AdminStaffPage() {
                         <div>
                           <p className="font-semibold text-slate-100">
                             {s.name || "—"}
+                            {s.role === "kitchen" && (
+                              <Badge variant="secondary" className="mr-2 text-xs">آشپزخانه</Badge>
+                            )}
                           </p>
                           <p className="text-sm text-slate-400">{s.phone}</p>
                           {s.gender && (
@@ -710,7 +726,7 @@ export default function AdminStaffPage() {
         open={!!editingStaff}
         onOpenChange={(open) => !open && setEditingStaff(null)}
       >
-        <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
+        <DialogContent className="admin-panel max-w-md max-h-[90vh] overflow-y-auto" data-admin-panel="true">
           <DialogHeader>
             <DialogTitle>ویرایش کارمند</DialogTitle>
           </DialogHeader>
@@ -769,7 +785,7 @@ export default function AdminStaffPage() {
           }
         }}
       >
-        <DialogContent className="max-w-md">
+        <DialogContent className="admin-panel max-w-md" data-admin-panel="true">
           <DialogHeader>
             <DialogTitle>تنظیم رمز عبور</DialogTitle>
           </DialogHeader>
@@ -825,7 +841,7 @@ export default function AdminStaffPage() {
         open={!!deleteStaff}
         onOpenChange={(open) => !open && setDeleteStaff(null)}
       >
-        <DialogContent className="max-w-md">
+        <DialogContent className="admin-panel max-w-md" data-admin-panel="true">
           <DialogHeader>
             <DialogTitle>حذف از لیست کارکنان</DialogTitle>
           </DialogHeader>
@@ -854,10 +870,22 @@ export default function AdminStaffPage() {
 
       {/* Add staff dialog */}
       <Dialog open={addStaffOpen} onOpenChange={setAddStaffOpen}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogContent className="admin-panel max-w-lg max-h-[90vh] overflow-y-auto" data-admin-panel="true">
           <DialogHeader>
             <DialogTitle>افزودن کارمند</DialogTitle>
           </DialogHeader>
+          <div className="space-y-2">
+            <Label className="text-slate-300">نقش</Label>
+            <Select value={addRole} onValueChange={(v) => setAddRole(v as "staff" | "kitchen")}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="staff">کارمند سالن (POS، رزرو)</SelectItem>
+                <SelectItem value="kitchen">کارمند آشپزخانه</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
           <StaffFormFields
             phone={addPhone}
             name={addName}
@@ -896,7 +924,7 @@ export default function AdminStaffPage() {
 
       {/* Assign Section Dialog */}
       <Dialog open={assignDialogOpen} onOpenChange={setAssignDialogOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="admin-panel max-w-md" data-admin-panel="true">
           <DialogHeader>
             <DialogTitle>اختصاص سکشن به کارمند</DialogTitle>
           </DialogHeader>
@@ -911,7 +939,7 @@ export default function AdminStaffPage() {
                   <SelectValue placeholder="انتخاب کارمند" />
                 </SelectTrigger>
                 <SelectContent>
-                  {staffData?.map((s: any) => (
+                  {staffData?.filter((s: any) => s.role === "staff").map((s: any) => (
                     <SelectItem key={s.id} value={s.id}>
                       {s.name || s.phone}
                     </SelectItem>

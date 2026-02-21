@@ -1,11 +1,12 @@
 "use client"
 
+import { useMemo } from "react"
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute"
 import { UserRole } from "@prisma/client"
 import { Sidebar } from "@/components/layout/Sidebar"
 import { useAuth } from "@/hooks/useAuth"
 
-const staffNavItems = [
+const staffNavItemsBase = [
   {
     href: "/staff",
     label: "داشبورد",
@@ -33,6 +34,16 @@ const staffNavItems = [
       </svg>
     ),
   },
+  {
+    href: "/pos",
+    label: "صندوق (POS)",
+    staffOnly: true,
+    icon: (
+      <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+      </svg>
+    ),
+  },
 ]
 
 export default function StaffLayout({
@@ -40,8 +51,15 @@ export default function StaffLayout({
 }: {
   children: React.ReactNode
 }) {
-  const { logout } = useAuth()
-  
+  const { user, logout } = useAuth()
+  const staffNavItems = useMemo(
+    () =>
+      user?.role === "staff"
+        ? staffNavItemsBase
+        : staffNavItemsBase.filter((item: any) => !item.staffOnly),
+    [user?.role]
+  )
+
   return (
     <ProtectedRoute allowedRoles={[UserRole.staff, UserRole.admin]}>
       <div className="min-h-screen bg-dark-50 staff-panel" data-staff-panel="true">

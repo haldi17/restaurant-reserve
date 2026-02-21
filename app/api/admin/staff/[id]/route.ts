@@ -31,7 +31,7 @@ export async function PATCH(
     const { name, imageUrl, gender, phone } = body
 
     const user = await prisma.user.findUnique({
-      where: { id, role: "staff" },
+      where: { id, role: { in: ["staff", "kitchen"] } },
     })
     if (!user) {
       return NextResponse.json(
@@ -97,7 +97,7 @@ export async function DELETE(
     const { id } = await params
 
     const user = await prisma.user.findUnique({
-      where: { id, role: "staff" },
+      where: { id, role: { in: ["staff", "kitchen"] } },
     })
     if (!user) {
       return NextResponse.json(

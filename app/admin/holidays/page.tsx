@@ -211,7 +211,7 @@ export default function AdminHolidaysPage() {
 
       {/* Add/Edit Dialog */}
       <Dialog open={showForm} onOpenChange={(open) => !open && handleCancel()}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="admin-panel max-w-md" data-admin-panel="true">
           <DialogHeader>
             <DialogTitle>{editingId ? "ویرایش تعطیل" : "افزودن تعطیل جدید"}</DialogTitle>
           </DialogHeader>

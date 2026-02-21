@@ -518,7 +518,8 @@ export async function GET(request: NextRequest) {
     }
 
     const { searchParams } = new URL(request.url)
-    const userId = searchParams.get("userId") || payload.userId
+    const userIdParam = searchParams.get("userId")
+    const userId = userIdParam || payload.userId
     const staffSections = searchParams.get("staffSections") === "true"
     const sectionId = searchParams.get("sectionId")
     const dateParam = searchParams.get("date")
@@ -554,9 +555,14 @@ export async function GET(request: NextRequest) {
     } else if (payload.role !== "admin") {
       // Regular users see only their own reservations
       whereClause.userId = userId
-    } else if (sectionId) {
-      // Admin can filter by section
-      whereClause.sectionId = sectionId
+    } else {
+      // Admin: apply userId filter when ?userId= is in query (e.g. from clients page "رزروهای این مشتری")
+      if (userIdParam) {
+        whereClause.userId = userIdParam
+      }
+      if (sectionId) {
+        whereClause.sectionId = sectionId
+      }
     }
 
     // Filter by date if provided

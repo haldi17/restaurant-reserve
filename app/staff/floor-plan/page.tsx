@@ -76,7 +76,7 @@ export default function StaffFloorPlanPage() {
   useWebSocketQueryInvalidation()
 
   // Fetch staff's assigned sections
-  const { data: sectionsData } = useQuery({
+  const { data: sectionsData, isLoading: isLoadingSections } = useQuery({
     queryKey: ["staff", "sections", user?.id],
     queryFn: async () => {
       const response = await axios.get("/api/staff/sections")
@@ -280,6 +280,15 @@ export default function StaffFloorPlanPage() {
         { duration: 3000 }
       )
     }
+  }
+
+  const isLoading = !!user && isLoadingSections
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-[300px]">
+        <div className="text-slate-400">در حال بارگذاری...</div>
+      </div>
+    )
   }
 
   return (

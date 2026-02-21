@@ -1,45 +1,49 @@
-"use client"
+"use client";
 
-import { useState, useEffect, useRef, useCallback } from "react"
-import { Stage, Layer } from "react-konva"
-import { useImmer } from "use-immer"
-import { FloorPlanData, FloorPlanElement, DrawingTool } from "@/types/floor-plan"
-import { FloorPlanToolbar } from "./FloorPlanToolbar"
-import { FloorPlanCanvas } from "./FloorPlanCanvas"
-import { FloorPlanPropertiesPanel } from "./FloorPlanPropertiesPanel"
-import { FloorPlanLayersPanel } from "./FloorPlanLayersPanel"
-import { FloorPlanElementLibrary } from "./FloorPlanElementLibrary"
-import { useHotkeys } from "react-hotkeys-hook"
-import { Card } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
-import { Save, Undo2, Redo2, ZoomIn, ZoomOut, Maximize2 } from "lucide-react"
-import toast from "react-hot-toast"
-import axios from "axios"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useState, useEffect, useRef, useCallback } from "react";
+import { Stage, Layer } from "react-konva";
+import { useImmer } from "use-immer";
+import {
+  FloorPlanData,
+  FloorPlanElement,
+  DrawingTool,
+} from "@/types/floor-plan";
+import { FloorPlanToolbar } from "./FloorPlanToolbar";
+import { FloorPlanCanvas } from "./FloorPlanCanvas";
+import { FloorPlanPropertiesPanel } from "./FloorPlanPropertiesPanel";
+import { FloorPlanLayersPanel } from "./FloorPlanLayersPanel";
+import { FloorPlanElementLibrary } from "./FloorPlanElementLibrary";
+import { useHotkeys } from "react-hotkeys-hook";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Save, Undo2, Redo2, ZoomIn, ZoomOut, Maximize2 } from "lucide-react";
+import toast from "react-hot-toast";
+import axios from "axios";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
   DialogFooter,
-} from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select"
+} from "@/components/ui/select";
 
 interface LocationFloorPlanDesignerProps {
-  locationId: string
-  initialData?: FloorPlanData | null
-  onSave?: (data: FloorPlanData) => Promise<void>
-  readOnly?: boolean
-  sections?: Array<{ id: string; name: string }> // Available sections for linking
-  onSectionClick?: (sectionId: string) => void // Callback when section element is clicked
+  locationId: string;
+  initialData?: FloorPlanData | null;
+  onSave?: (data: FloorPlanData) => Promise<void>;
+  readOnly?: boolean;
+  sections?: Array<{ id: string; name: string }>; // Available sections for linking
+  onSectionClick?: (sectionId: string) => void; // Callback when section element is clicked
 }
 
 export function LocationFloorPlanDesigner({
@@ -69,214 +73,240 @@ export function LocationFloorPlanDesigner({
       },
       layers: [
         { id: "bg", name: "پس‌زمینه", visible: true, locked: false, zIndex: 0 },
-        { id: "walls", name: "دیوارها", visible: true, locked: false, zIndex: 1 },
-        { id: "sections", name: "بخش‌ها", visible: true, locked: false, zIndex: 2 },
-        { id: "furniture", name: "مبلمان", visible: true, locked: false, zIndex: 3 },
-        { id: "labels", name: "برچسب‌ها", visible: true, locked: false, zIndex: 4 },
+        {
+          id: "walls",
+          name: "دیوارها",
+          visible: true,
+          locked: false,
+          zIndex: 1,
+        },
+        {
+          id: "sections",
+          name: "بخش‌ها",
+          visible: true,
+          locked: false,
+          zIndex: 2,
+        },
+        {
+          id: "furniture",
+          name: "مبلمان",
+          visible: true,
+          locked: false,
+          zIndex: 3,
+        },
+        {
+          id: "labels",
+          name: "برچسب‌ها",
+          visible: true,
+          locked: false,
+          zIndex: 4,
+        },
       ],
       elements: [],
       metadata: {
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       },
-    }
-  )
+    },
+  );
 
-  const [selectedElementId, setSelectedElementId] = useState<string | null>(null)
-  const [activeTool, setActiveTool] = useState<DrawingTool>("select")
-  const [zoom, setZoom] = useState(1)
-  const [pan, setPan] = useState({ x: 0, y: 0 })
-  const [history, setHistory] = useState<FloorPlanData[]>([])
-  const [historyIndex, setHistoryIndex] = useState(-1)
-  const [showLayersPanel, setShowLayersPanel] = useState(false)
-  const [showElementLibrary, setShowElementLibrary] = useState(false)
-  const [isSaving, setIsSaving] = useState(false)
-  const [showCreateSectionDialog, setShowCreateSectionDialog] = useState(false)
+  const [selectedElementId, setSelectedElementId] = useState<string | null>(
+    null,
+  );
+  const [activeTool, setActiveTool] = useState<DrawingTool>("select");
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [history, setHistory] = useState<FloorPlanData[]>([]);
+  const [historyIndex, setHistoryIndex] = useState(-1);
+  const [showLayersPanel, setShowLayersPanel] = useState(false);
+  const [showElementLibrary, setShowElementLibrary] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [showCreateSectionDialog, setShowCreateSectionDialog] = useState(false);
   const [newSectionData, setNewSectionData] = useState({
     name: "",
     viewType: "",
     isActive: true,
-  })
-  const queryClient = useQueryClient()
-  const stageRef = useRef<any>(null)
-  const isUndoRedoRef = useRef(false)
-  const prevDataRef = useRef<string | null>(null)
-  const historyIndexRef = useRef(historyIndex)
+  });
+  const queryClient = useQueryClient();
+  const stageRef = useRef<any>(null);
+  const isUndoRedoRef = useRef(false);
+  const prevDataRef = useRef<string | null>(null);
+  const historyIndexRef = useRef(historyIndex);
 
   // Keep historyIndexRef in sync with historyIndex state
   useEffect(() => {
-    historyIndexRef.current = historyIndex
-  }, [historyIndex])
+    historyIndexRef.current = historyIndex;
+  }, [historyIndex]);
 
   // Add to history when data changes (but skip if it's from undo/redo)
   useEffect(() => {
-    if (!data) return
-    
-    const dataString = JSON.stringify(data)
+    if (!data) return;
+
+    const dataString = JSON.stringify(data);
     // Skip if data hasn't actually changed or if it's from undo/redo
     if (dataString === prevDataRef.current || isUndoRedoRef.current) {
-      isUndoRedoRef.current = false
-      prevDataRef.current = dataString
-      return
+      isUndoRedoRef.current = false;
+      prevDataRef.current = dataString;
+      return;
     }
-    
-    prevDataRef.current = dataString
-    const dataCopy = JSON.parse(dataString)
-    
+
+    prevDataRef.current = dataString;
+    const dataCopy = JSON.parse(dataString);
+
     // Update history and historyIndex separately to avoid nested updates
     setHistory((prevHistory) => {
       // Use functional update to get current index
-      const currentIndex = historyIndexRef.current
-      const newHistory = prevHistory.slice(0, currentIndex + 1)
-      newHistory.push(dataCopy)
-      return newHistory.slice(-50) // Keep last 50 states
-    })
-    setHistoryIndex((prev) => Math.min(prev + 1, 49))
+      const currentIndex = historyIndexRef.current;
+      const newHistory = prevHistory.slice(0, currentIndex + 1);
+      newHistory.push(dataCopy);
+      return newHistory.slice(-50); // Keep last 50 states
+    });
+    setHistoryIndex((prev) => Math.min(prev + 1, 49));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data]) // Only depend on data, not historyIndex
+  }, [data]); // Only depend on data, not historyIndex
 
   // When an element is selected, automatically close library/layers panels to show properties
   useEffect(() => {
     if (selectedElementId) {
-      setShowLayersPanel(false)
-      setShowElementLibrary(false)
+      setShowLayersPanel(false);
+      setShowElementLibrary(false);
     }
-  }, [selectedElementId])
+  }, [selectedElementId]);
 
   // Initialize history
   useEffect(() => {
     if (data) {
       // Store a deep copy in history to avoid proxy revocation issues
-      const dataCopy = JSON.parse(JSON.stringify(data))
-      setHistory([dataCopy])
-      setHistoryIndex(0)
+      const dataCopy = JSON.parse(JSON.stringify(data));
+      setHistory([dataCopy]);
+      setHistoryIndex(0);
     }
-  }, [])
+  }, []);
 
   // Keyboard shortcuts
-  useHotkeys("ctrl+z", () => handleUndo(), { preventDefault: true })
-  useHotkeys("ctrl+y", () => handleRedo(), { preventDefault: true })
+  useHotkeys("ctrl+z", () => handleUndo(), { preventDefault: true });
+  useHotkeys("ctrl+y", () => handleRedo(), { preventDefault: true });
   useHotkeys("ctrl+s", (e) => {
-    e.preventDefault()
-    handleSave()
-  })
-  useHotkeys("v", () => setActiveTool("select"), { preventDefault: true })
-  useHotkeys("r", () => setActiveTool("rectangle"), { preventDefault: true })
-  useHotkeys("c", () => setActiveTool("circle"), { preventDefault: true })
-  useHotkeys("l", () => setActiveTool("line"), { preventDefault: true })
-  useHotkeys("t", () => setActiveTool("text"), { preventDefault: true })
-  useHotkeys("delete", () => handleDeleteSelected(), { preventDefault: true })
+    e.preventDefault();
+    handleSave();
+  });
+  useHotkeys("v", () => setActiveTool("select"), { preventDefault: true });
+  useHotkeys("r", () => setActiveTool("rectangle"), { preventDefault: true });
+  useHotkeys("c", () => setActiveTool("circle"), { preventDefault: true });
+  useHotkeys("l", () => setActiveTool("line"), { preventDefault: true });
+  useHotkeys("t", () => setActiveTool("text"), { preventDefault: true });
+  useHotkeys("delete", () => handleDeleteSelected(), { preventDefault: true });
 
   const addToHistory = useCallback(() => {
     // History is now managed automatically via useEffect watching data changes
     // This function is kept for API compatibility but does nothing
-  }, [])
+  }, []);
 
   const handleUndo = () => {
     if (historyIndex > 0) {
-      isUndoRedoRef.current = true
-      const prevData = history[historyIndex - 1]
+      isUndoRedoRef.current = true;
+      const prevData = history[historyIndex - 1];
       // Create a deep copy to avoid revoked proxy issues
-      const dataCopy = JSON.parse(JSON.stringify(prevData))
-      setData(dataCopy)
-      setHistoryIndex((prev) => prev - 1)
+      const dataCopy = JSON.parse(JSON.stringify(prevData));
+      setData(dataCopy);
+      setHistoryIndex((prev) => prev - 1);
     }
-  }
+  };
 
   const handleRedo = () => {
     if (historyIndex < history.length - 1) {
-      isUndoRedoRef.current = true
-      const nextData = history[historyIndex + 1]
+      isUndoRedoRef.current = true;
+      const nextData = history[historyIndex + 1];
       // Create a deep copy to avoid revoked proxy issues
-      const dataCopy = JSON.parse(JSON.stringify(nextData))
-      setData(dataCopy)
-      setHistoryIndex((prev) => prev + 1)
+      const dataCopy = JSON.parse(JSON.stringify(nextData));
+      setData(dataCopy);
+      setHistoryIndex((prev) => prev + 1);
     }
-  }
+  };
 
   const handleDeleteSelected = () => {
     if (selectedElementId && data) {
       setData((draft) => {
         if (draft) {
           draft.elements = draft.elements.filter(
-            (el) => el.id !== selectedElementId
-          )
-          draft.metadata.updatedAt = new Date().toISOString()
+            (el) => el.id !== selectedElementId,
+          );
+          draft.metadata.updatedAt = new Date().toISOString();
           // History is managed automatically via useEffect
         }
-      })
-      setSelectedElementId(null)
+      });
+      setSelectedElementId(null);
     }
-  }
+  };
 
   const handleSave = async () => {
-    if (!data || isSaving) return
+    if (!data || isSaving) return;
 
-    setIsSaving(true)
+    setIsSaving(true);
     try {
       if (onSave) {
-        await onSave(data)
+        await onSave(data);
       } else {
         // Default save to location
         await axios.patch(`/api/locations/${locationId}`, {
           floorPlan: data,
-        })
+        });
       }
-      toast.success("نقشه با موفقیت ذخیره شد")
+      toast.success("نقشه با موفقیت ذخیره شد");
     } catch (error: any) {
-      toast.error(error.response?.data?.error || "خطا در ذخیره نقشه")
+      toast.error(error.response?.data?.error || "خطا در ذخیره نقشه");
     } finally {
-      setIsSaving(false)
+      setIsSaving(false);
     }
-  }
+  };
 
   const handleZoomIn = () => {
-    setZoom((prev) => Math.min(prev + 0.1, 3))
-  }
+    setZoom((prev) => Math.min(prev + 0.1, 3));
+  };
 
   const handleZoomOut = () => {
-    setZoom((prev) => Math.max(prev - 0.1, 0.5))
-  }
+    setZoom((prev) => Math.max(prev - 0.1, 0.5));
+  };
 
   const handleFitToScreen = () => {
-    if (!data) return
-    
-    // Get container dimensions from the canvas container div
-    const container = document.getElementById("floor-plan-canvas-container")
-    if (!container) return
+    if (!data) return;
 
-    const containerWidth = container.clientWidth
-    const containerHeight = container.clientHeight
-    const canvasWidth = data.canvas.width
-    const canvasHeight = data.canvas.height
+    // Get container dimensions from the canvas container div
+    const container = document.getElementById("floor-plan-canvas-container");
+    if (!container) return;
+
+    const containerWidth = container.clientWidth;
+    const containerHeight = container.clientHeight;
+    const canvasWidth = data.canvas.width;
+    const canvasHeight = data.canvas.height;
 
     // Calculate scale to fit both width and height
-    const scaleX = containerWidth / canvasWidth
-    const scaleY = containerHeight / canvasHeight
-    const newZoom = Math.min(scaleX, scaleY) * 0.9 // 90% to add some padding
+    const scaleX = containerWidth / canvasWidth;
+    const scaleY = containerHeight / canvasHeight;
+    const newZoom = Math.min(scaleX, scaleY) * 0.9; // 90% to add some padding
 
     // Center the canvas
-    const scaledWidth = canvasWidth * newZoom
-    const scaledHeight = canvasHeight * newZoom
+    const scaledWidth = canvasWidth * newZoom;
+    const scaledHeight = canvasHeight * newZoom;
     const newPan = {
       x: (containerWidth - scaledWidth) / 2,
       y: (containerHeight - scaledHeight) / 2,
-    }
+    };
 
-    setZoom(newZoom)
-    setPan(newPan)
-  }
+    setZoom(newZoom);
+    setPan(newPan);
+  };
 
   const handleCreateSection = async () => {
     if (!newSectionData.name.trim()) {
-      toast.error("نام بخش الزامی است")
-      return
+      toast.error("نام بخش الزامی است");
+      return;
     }
 
     try {
       if (!newSectionData.viewType) {
-        toast.error("لطفاً نوع دید را انتخاب کنید")
-        return
+        toast.error("لطفاً نوع دید را انتخاب کنید");
+        return;
       }
 
       const response = await axios.post("/api/sections", {
@@ -284,36 +314,38 @@ export function LocationFloorPlanDesigner({
         locationId,
         viewType: newSectionData.viewType,
         isActive: newSectionData.isActive,
-      })
+      });
 
-      toast.success("بخش با موفقیت ایجاد شد")
-      setShowCreateSectionDialog(false)
+      toast.success("بخش با موفقیت ایجاد شد");
+      setShowCreateSectionDialog(false);
       setNewSectionData({
         name: "",
         viewType: "",
         isActive: true,
-      })
+      });
 
       // Refresh sections list
-      queryClient.invalidateQueries({ queryKey: ["admin", "sections", locationId] })
-      
+      queryClient.invalidateQueries({
+        queryKey: ["admin", "sections", locationId],
+      });
+
       // If parent component has onSectionCreated callback, call it
       // Otherwise, sections will be refreshed via query invalidation
     } catch (error: any) {
-      toast.error(error.response?.data?.error || "خطا در ایجاد بخش")
+      toast.error(error.response?.data?.error || "خطا در ایجاد بخش");
     }
-  }
+  };
 
   const selectedElement = data?.elements.find(
-    (el) => el.id === selectedElementId
-  )
+    (el) => el.id === selectedElementId,
+  );
 
   if (!data) {
     return (
       <div className="flex items-center justify-center h-96 text-slate-400">
         در حال بارگذاری...
       </div>
-    )
+    );
   }
 
   return (
@@ -342,16 +374,31 @@ export function LocationFloorPlanDesigner({
             تکرار
           </Button>
           <div className="w-px h-7 bg-slate-600/50 mx-1 rounded-full" />
-          <Button variant="secondary" size="sm" onClick={handleZoomOut} className="rounded-xl border-slate-600/50 bg-slate-700/40 hover:bg-slate-600/50">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={handleZoomOut}
+            className="rounded-xl border-slate-600/50 bg-slate-700/40 hover:bg-slate-600/50"
+          >
             <ZoomOut className="w-4 h-4 ml-2" />
           </Button>
           <span className="text-sm font-medium text-slate-300 min-w-[52px] text-center tabular-nums">
             {Math.round(zoom * 100)}%
           </span>
-          <Button variant="secondary" size="sm" onClick={handleZoomIn} className="rounded-xl border-slate-600/50 bg-slate-700/40 hover:bg-slate-600/50">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={handleZoomIn}
+            className="rounded-xl border-slate-600/50 bg-slate-700/40 hover:bg-slate-600/50"
+          >
             <ZoomIn className="w-4 h-4 ml-2" />
           </Button>
-          <Button variant="secondary" size="sm" onClick={handleFitToScreen} className="rounded-xl border-slate-600/50 bg-slate-700/40 hover:bg-slate-600/50 text-slate-200 font-medium">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={handleFitToScreen}
+            className="rounded-xl border-slate-600/50 bg-slate-700/40 hover:bg-slate-600/50 text-slate-200 font-medium"
+          >
             <Maximize2 className="w-4 h-4 ml-2" />
             مناسب صفحه
           </Button>
@@ -361,8 +408,8 @@ export function LocationFloorPlanDesigner({
             variant="secondary"
             size="sm"
             onClick={() => {
-              setShowLayersPanel(false)
-              setShowElementLibrary(!showElementLibrary)
+              setShowLayersPanel(false);
+              setShowElementLibrary(!showElementLibrary);
             }}
             className={`rounded-xl font-medium ${showElementLibrary ? "bg-bronze-500/25 border-bronze-500/50 text-bronze-300 shadow-sm" : "border-slate-600/50 bg-slate-700/40 hover:bg-slate-600/50 text-slate-200"}`}
           >
@@ -372,8 +419,8 @@ export function LocationFloorPlanDesigner({
             variant="secondary"
             size="sm"
             onClick={() => {
-              setShowElementLibrary(false)
-              setShowLayersPanel(!showLayersPanel)
+              setShowElementLibrary(false);
+              setShowLayersPanel(!showLayersPanel);
             }}
             className={`rounded-xl font-medium ${showLayersPanel ? "bg-blue-500/25 border-blue-500/50 text-blue-300 shadow-sm" : "border-slate-600/50 bg-slate-700/40 hover:bg-slate-600/50 text-slate-200"}`}
           >
@@ -407,7 +454,10 @@ export function LocationFloorPlanDesigner({
         )}
 
         {/* Center - Canvas */}
-        <div className="flex-1 relative overflow-hidden min-w-0 w-full h-full" id="floor-plan-canvas-container">
+        <div
+          className="flex-1 relative overflow-hidden min-w-0 w-full h-full"
+          id="floor-plan-canvas-container"
+        >
           <FloorPlanCanvas
             data={data}
             setData={setData}
@@ -436,11 +486,11 @@ export function LocationFloorPlanDesigner({
                 onUpdate={(updates) => {
                   setData((draft) => {
                     if (draft) {
-                      Object.assign(draft, updates)
-                      draft.metadata.updatedAt = new Date().toISOString()
+                      Object.assign(draft, updates);
+                      draft.metadata.updatedAt = new Date().toISOString();
                       // History is managed automatically via useEffect
                     }
-                  })
+                  });
                 }}
               />
             ) : showElementLibrary ? (
@@ -453,11 +503,11 @@ export function LocationFloorPlanDesigner({
                 onAddElement={(element) => {
                   setData((draft) => {
                     if (draft) {
-                      draft.elements.push(element)
-                      draft.metadata.updatedAt = new Date().toISOString()
+                      draft.elements.push(element);
+                      draft.metadata.updatedAt = new Date().toISOString();
                       // History is managed automatically via useEffect
                     }
-                  })
+                  });
                 }}
               />
             ) : selectedElementId && selectedElement && !readOnly ? (
@@ -469,25 +519,29 @@ export function LocationFloorPlanDesigner({
                   setData((draft) => {
                     if (draft) {
                       const index = draft.elements.findIndex(
-                        (el) => el.id === selectedElementId
-                      )
+                        (el) => el.id === selectedElementId,
+                      );
                       if (index !== -1) {
-                        Object.assign(draft.elements[index], updates)
-                        draft.metadata.updatedAt = new Date().toISOString()
+                        Object.assign(draft.elements[index], updates);
+                        draft.metadata.updatedAt = new Date().toISOString();
                         // History is managed automatically via useEffect
                       }
                     }
-                  })
+                  });
                 }}
                 onDelete={handleDeleteSelected}
                 onNavigateToSectionDesigner={(sectionId) => {
-                  window.location.href = `/admin/sections/${sectionId}/designer`
+                  window.location.href = `/admin/sections/${sectionId}/designer`;
                 }}
               />
             ) : (
               <div className="p-6 text-center">
-                <p className="text-slate-400 font-medium text-sm mb-1">ویژگی‌های عنصر</p>
-                <p className="text-slate-500 text-xs">یک عنصر را روی نقشه انتخاب کنید یا از کتابخانه استفاده کنید</p>
+                <p className="text-slate-400 font-medium text-sm mb-1">
+                  ویژگی‌های عنصر
+                </p>
+                <p className="text-slate-500 text-xs">
+                  یک عنصر را روی نقشه انتخاب کنید یا از کتابخانه استفاده کنید
+                </p>
               </div>
             )}
           </div>
@@ -495,14 +549,21 @@ export function LocationFloorPlanDesigner({
       </div>
 
       {/* Create Section Dialog */}
-      <Dialog open={showCreateSectionDialog} onOpenChange={setShowCreateSectionDialog}>
+      <Dialog
+        open={showCreateSectionDialog}
+        onOpenChange={setShowCreateSectionDialog}
+      >
         <DialogContent className="max-w-md rounded-2xl border-slate-600/50 bg-dark-100 shadow-2xl">
           <DialogHeader>
-            <DialogTitle className="text-xl font-semibold text-slate-100 tracking-tight">ایجاد بخش جدید</DialogTitle>
+            <DialogTitle className="text-xl font-semibold text-slate-100 tracking-tight">
+              ایجاد بخش جدید
+            </DialogTitle>
           </DialogHeader>
           <div className="space-y-5 py-2">
             <div className="space-y-2">
-              <Label className="text-slate-300 font-medium text-sm">نام بخش *</Label>
+              <Label className="text-slate-300 font-medium text-sm">
+                نام بخش *
+              </Label>
               <Input
                 type="text"
                 value={newSectionData.name}
@@ -514,7 +575,9 @@ export function LocationFloorPlanDesigner({
               />
             </div>
             <div className="space-y-2">
-              <Label className="text-slate-300 font-medium text-sm">نوع دید *</Label>
+              <Label className="text-slate-300 font-medium text-sm">
+                نوع دید *
+              </Label>
               <Select
                 value={newSectionData.viewType || undefined}
                 onValueChange={(value) =>
@@ -558,23 +621,26 @@ export function LocationFloorPlanDesigner({
             <Button
               variant="outline"
               onClick={() => {
-                setShowCreateSectionDialog(false)
+                setShowCreateSectionDialog(false);
                 setNewSectionData({
                   name: "",
                   viewType: "",
                   isActive: true,
-                })
+                });
               }}
               className="rounded-xl border-slate-600/50"
             >
               انصراف
             </Button>
-            <Button onClick={handleCreateSection} className="rounded-xl font-semibold">
+            <Button
+              onClick={handleCreateSection}
+              className="rounded-xl font-semibold"
+            >
               ایجاد بخش
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
-  )
+  );
 }

@@ -66,7 +66,7 @@ export default function AdminSectionsPage() {
     isActive: true,
   });
 
-  const { data: locations = [] } = useQuery({
+  const { data: locations = [], isLoading: isLoadingLocations } = useQuery({
     queryKey: ["admin", "locations"],
     queryFn: async () => {
       const response = await axios.get("/api/locations");
@@ -366,10 +366,18 @@ export default function AdminSectionsPage() {
     }
   };
 
+  if (isLoadingLocations) {
+    return (
+      <div className="flex items-center justify-center min-h-[300px]">
+        <div className="text-slate-400">در حال بارگذاری مکان‌ها...</div>
+      </div>
+    )
+  }
+
   return (
     <div className="w-full">
       <div className="mb-8">
-        <h1 className="text-4xl font-bold text-slate-100 mb-2 flex items-center gap-3">
+        <h1 className="h1-persian text-gradient-bronze mb-2 flex items-center gap-3">
           <MapPin className="w-10 h-10 text-bronze-400" />
           مدیریت بخش‌ها
         </h1>
@@ -695,7 +703,7 @@ export default function AdminSectionsPage() {
 
       {/* Closures Management Dialog */}
       <Dialog open={showClosuresModal} onOpenChange={setShowClosuresModal}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="admin-panel max-w-2xl" data-admin-panel="true">
           <DialogHeader>
             <DialogTitle className="h2-persian text-gradient-bronze">
               مدیریت بستن بخش

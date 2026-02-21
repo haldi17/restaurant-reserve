@@ -53,7 +53,7 @@ export default function AdminEventsPage() {
   const [promoteEvent, setPromoteEvent] = useState<{ id: string; name: string; date: string; ctaLabel?: string } | null>(null)
   const [promoteMessage, setPromoteMessage] = useState("")
 
-  const { data: events = [] } = useQuery({
+  const { data: events = [], isLoading } = useQuery({
     queryKey: ["admin", "events"],
     queryFn: async () => {
       const response = await axios.get("/api/events")
@@ -201,6 +201,14 @@ export default function AdminEventsPage() {
     } else {
       createMutation.mutate(submitData)
     }
+  }
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-[300px]">
+        <div className="text-slate-400">در حال بارگذاری رویدادها...</div>
+      </div>
+    )
   }
 
   return (
@@ -575,7 +583,7 @@ export default function AdminEventsPage() {
       </div>
 
       <Dialog open={!!promoteEvent} onOpenChange={(open) => !open && setPromoteEvent(null)}>
-        <DialogContent className="bg-dark-100 border-slate-700 text-slate-100">
+        <DialogContent className="admin-panel bg-dark-100 border-slate-700 text-slate-100" data-admin-panel="true">
           <DialogHeader>
             <DialogTitle>ارسال پیامک تبلیغاتی برای رویداد</DialogTitle>
           </DialogHeader>

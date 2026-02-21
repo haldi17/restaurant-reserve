@@ -72,7 +72,7 @@ export default function AdminFloorPlanPage() {
   useWebSocketQueryInvalidation()
 
   // Fetch all sections (admin can see all)
-  const { data: sectionsData } = useQuery({
+  const { data: sectionsData, isLoading: isLoadingSections } = useQuery({
     queryKey: ["sections"],
     queryFn: async () => {
       const response = await axios.get("/api/sections")
@@ -81,7 +81,7 @@ export default function AdminFloorPlanPage() {
   })
 
   // Fetch all locations (admin can see all)
-  const { data: locationsData } = useQuery({
+  const { data: locationsData, isLoading: isLoadingLocations } = useQuery({
     queryKey: ["locations"],
     queryFn: async () => {
       const response = await axios.get("/api/locations?active=1")
@@ -268,6 +268,15 @@ export default function AdminFloorPlanPage() {
         { duration: 4000 }
       )
     }
+  }
+
+  const isLoading = isLoadingSections || isLoadingLocations
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-[300px]">
+        <div className="text-slate-400">در حال بارگذاری...</div>
+      </div>
+    )
   }
 
   return (

@@ -4,7 +4,8 @@ import { FloorPlanElement, FloorPlanData } from "@/types/floor-plan"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Button } from "@/components/ui/button"
-import { Trash2, Copy, ExternalLink, Info } from "lucide-react"
+import Link from "next/link"
+import { Trash2, Copy, ExternalLink, Info, QrCode } from "lucide-react"
 import { useState } from "react"
 import {
   Dialog,
@@ -302,6 +303,16 @@ export function FloorPlanPropertiesPanel({
               <option value="square">مربع</option>
               <option value="rectangular">مستطیل</option>
             </select>
+          </div>
+          <div className="pt-2 border-t border-slate-600/40">
+            <Link
+              href={`/admin/menu/tables?tableId=${element.id}`}
+              className="inline-flex items-center gap-2 rounded-xl border-2 border-bronze-500/50 bg-bronze-500/10 px-4 py-2.5 text-sm font-medium text-bronze-400 hover:bg-bronze-500/20 hover:text-bronze-300 transition-colors"
+            >
+              <QrCode className="w-4 h-4" />
+              لینک و QR سفارش میز
+            </Link>
+            <p className="text-xs text-slate-500 mt-2">چاپ یا دانلود QR برای سفارش از این میز</p>
           </div>
         </>
       )}

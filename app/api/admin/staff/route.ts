@@ -25,13 +25,15 @@ export async function GET(request: NextRequest) {
 
   try {
     const staff = await prisma.user.findMany({
-      where: { role: "staff" },
+      where: { role: { in: ["staff", "kitchen"] } },
       select: {
         id: true,
         phone: true,
         name: true,
+        role: true,
         imageUrl: true,
         gender: true,
+        passwordHash: true,
         createdAt: true,
         staffSectionAssignments: {
           include: {
@@ -43,6 +45,13 @@ export async function GET(request: NextRequest) {
                   select: { id: true, name: true },
                 },
               },
+            },
+          },
+        },
+        staffLocationAssignments: {
+          include: {
+            location: {
+              select: { id: true, name: true },
             },
           },
         },
@@ -66,7 +75,8 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = await request.json()
-    const { phone, name, sectionIds, imageUrl, gender, password } = body
+    const { phone, name, sectionIds, imageUrl, gender, password, role: requestRole } = body
+    const role = requestRole === "kitchen" ? "kitchen" : "staff"
 
     if (!phone || typeof phone !== "string" || !phone.trim()) {
       return NextResponse.json(
@@ -78,7 +88,7 @@ export async function POST(request: NextRequest) {
     const normalizedPhone = phone.trim().replace(/\s/g, "")
     const adminId = auth.payload!.userId as string
 
-    // Hash password if provided
+    // Hash password if provided (required for kitchen, recommended for staff)
     const passwordHash = password && typeof password === "string" && password.trim()
       ? await hashPassword(password.trim())
       : null
@@ -88,7 +98,7 @@ export async function POST(request: NextRequest) {
     })
 
     if (user) {
-      if (user.role === "staff") {
+      if (user.role === "staff" || user.role === "kitchen") {
         return NextResponse.json(
           { error: "این شماره قبلاً به عنوان کارمند ثبت شده است" },
           { status: 400 }
@@ -97,7 +107,7 @@ export async function POST(request: NextRequest) {
       user = await prisma.user.update({
         where: { id: user.id },
         data: {
-          role: "staff",
+          role,
           name: name != null ? (name === "" ? null : String(name)) : user.name,
           imageUrl: imageUrl != null ? (imageUrl === "" ? null : String(imageUrl)) : user.imageUrl,
           gender: gender != null ? (gender === "" ? null : String(gender)) : user.gender,
@@ -109,7 +119,7 @@ export async function POST(request: NextRequest) {
         data: {
           phone: normalizedPhone,
           name: name != null && name !== "" ? String(name) : null,
-          role: "staff",
+          role,
           imageUrl: imageUrl != null && imageUrl !== "" ? String(imageUrl) : null,
           gender: gender != null && gender !== "" ? String(gender) : null,
           passwordHash,
@@ -117,7 +127,7 @@ export async function POST(request: NextRequest) {
       })
     }
 
-    const sectionIdsArray = Array.isArray(sectionIds) ? sectionIds.filter((id: unknown) => typeof id === "string") : []
+    const sectionIdsArray = role === "staff" && Array.isArray(sectionIds) ? sectionIds.filter((id: unknown) => typeof id === "string") : []
     if (sectionIdsArray.length > 0) {
       await prisma.staffSectionAssignment.createMany({
         data: sectionIdsArray.map((sectionId: string) => ({
@@ -135,6 +145,7 @@ export async function POST(request: NextRequest) {
         id: true,
         phone: true,
         name: true,
+        role: true,
         imageUrl: true,
         gender: true,
         createdAt: true,

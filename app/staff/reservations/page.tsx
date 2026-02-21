@@ -53,7 +53,7 @@ export default function StaffReservationsPage() {
     updateStatusMutation.mutate({ id: reservationId, status: newStatus })
   }
 
-  const { data: reservationsData } = useQuery({
+  const { data: reservationsData, isLoading: isLoadingReservations } = useQuery({
     queryKey: ["staff", "reservations"],
     queryFn: async () => {
       const response = await axios.get("/api/reservations?staffSections=true")
@@ -63,7 +63,7 @@ export default function StaffReservationsPage() {
   })
 
   // Get staff's assigned sections
-  const { data: assignedSections } = useQuery({
+  const { data: assignedSections, isLoading: isLoadingSections } = useQuery({
     queryKey: ["staff", "sections", user?.id],
     queryFn: async () => {
       const response = await axios.get("/api/staff/sections")
@@ -111,6 +111,15 @@ export default function StaffReservationsPage() {
   if (sectionFilter.length > 0) {
     filteredReservations = filteredReservations.filter(
       (r: any) => sectionFilter.includes(r.sectionId)
+    )
+  }
+
+  const isLoading = isLoadingReservations || (!!user && isLoadingSections)
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-[300px]">
+        <div className="text-slate-400">در حال بارگذاری رزروها...</div>
+      </div>
     )
   }
 

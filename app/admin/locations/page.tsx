@@ -74,7 +74,7 @@ export default function AdminLocationsPage() {
     "شنبه",
   ]
 
-  const { data: locations = [] } = useQuery({
+  const { data: locations = [], isLoading: isLoadingLocations } = useQuery({
     queryKey: ["admin", "locations"],
     queryFn: async () => {
       const response = await axios.get("/api/locations")
@@ -245,10 +245,18 @@ export default function AdminLocationsPage() {
     })
   }
 
+  if (isLoadingLocations) {
+    return (
+      <div className="flex items-center justify-center min-h-[300px]">
+        <div className="text-slate-400">در حال بارگذاری مکان‌ها...</div>
+      </div>
+    )
+  }
+
   return (
     <div className="w-full">
         <div className="mb-8">
-          <h1 className="text-4xl font-bold text-slate-100 mb-2 flex items-center gap-3">
+          <h1 className="h1-persian text-gradient-bronze mb-2 flex items-center gap-3">
             <Building2 className="w-10 h-10 text-bronze-400" />
             مدیریت مکان‌ها
           </h1>
@@ -389,7 +397,7 @@ export default function AdminLocationsPage() {
 
       {/* Add/Edit Dialog */}
       <Dialog open={showForm} onOpenChange={(open) => !open && handleCloseDialog()}>
-        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="admin-panel max-w-3xl max-h-[90vh] overflow-y-auto" data-admin-panel="true">
           <DialogHeader>
             <DialogTitle className="h2-persian text-gradient-bronze">
               {editingId ? "ویرایش مکان" : "افزودن مکان جدید"}

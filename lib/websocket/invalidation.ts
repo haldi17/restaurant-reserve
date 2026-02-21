@@ -56,3 +56,46 @@ export function emitReservationInvalidations(
     console.error("[WebSocket] Error emitting invalidations:", err)
   }
 }
+
+/**
+ * Emit WebSocket query invalidations for order changes (create, update, cancel).
+ * Kitchen and POS clients refetch so they stay real-time.
+ */
+export function emitOrderInvalidations(
+  io: SocketIOServer | null | undefined,
+  options?: { sectionId?: string | null; tableId?: string | null }
+) {
+  const socketIO = io ?? getIO()
+  if (!socketIO) {
+    console.error("[WebSocket] Cannot emit order invalidations: io is null.")
+    return
+  }
+
+  const { sectionId, tableId } = options ?? {}
+  console.log("[WebSocket] Emitting order invalidations", { sectionId, tableId })
+
+  const toEmit: { room: string; queryKey: (string | number)[] }[] = [
+    { room: "kitchen", queryKey: ["kitchen", "orders"] },
+    { room: "staff", queryKey: ["pos", "tables"] },
+    { room: "admin", queryKey: ["pos", "tables"] },
+  ]
+  if (sectionId) {
+    toEmit.push({ room: `staff:section:${sectionId}`, queryKey: ["pos", "tables"] })
+  }
+  if (tableId) {
+    toEmit.push({ room: "staff", queryKey: ["pos", "tables", tableId, "orders"] })
+    toEmit.push({ room: "admin", queryKey: ["pos", "tables", tableId, "orders"] })
+    if (sectionId) {
+      toEmit.push({ room: `staff:section:${sectionId}`, queryKey: ["pos", "tables", tableId, "orders"] })
+    }
+  }
+
+  try {
+    for (const { room, queryKey } of toEmit) {
+      socketIO.to(room).emit("query:invalidate", { queryKey })
+    }
+    console.log("[WebSocket] Order invalidations emitted successfully")
+  } catch (err) {
+    console.error("[WebSocket] Error emitting order invalidations:", err)
+  }
+}

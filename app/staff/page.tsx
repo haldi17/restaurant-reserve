@@ -46,7 +46,7 @@ export default function StaffDashboard() {
     updateStatusMutation.mutate({ id: reservationId, status: newStatus })
   }
 
-  const { data: reservationsData } = useQuery({
+  const { data: reservationsData, isLoading } = useQuery({
     queryKey: ["staff", "reservations"],
     queryFn: async () => {
       const response = await axios.get("/api/reservations?staffSections=true")
@@ -73,6 +73,14 @@ export default function StaffDashboard() {
       rDate.getDate() === today.getDate()
     )
   })
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-[300px]">
+        <div className="text-slate-400">در حال بارگذاری رزروها...</div>
+      </div>
+    )
+  }
 
   return (
     <div className="min-h-screen bg-dark-50">

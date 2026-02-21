@@ -29,6 +29,8 @@ export default function LoginPage() {
         router.push("/admin")
       } else if (user.role === "staff") {
         router.push("/staff")
+      } else if (user.role === "kitchen") {
+        router.push("/kitchen")
       } else {
         const redirect = searchParams.get("redirect")
         router.push(isSafeRedirect(redirect) ? redirect : "/")

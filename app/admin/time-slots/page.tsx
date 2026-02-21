@@ -91,7 +91,7 @@ export default function AdminTimeSlotsPage() {
   const [formData, setFormData] = useState(emptyForm)
 
   // Fetch locations
-  const { data: locations = [] } = useQuery({
+  const { data: locations = [], isLoading: isLoadingLocations } = useQuery({
     queryKey: ["admin", "locations"],
     queryFn: async () => {
       const response = await axios.get("/api/locations")
@@ -609,6 +609,14 @@ export default function AdminTimeSlotsPage() {
     )
   }, [formLocation, formData.date])
 
+  if (isLoadingLocations) {
+    return (
+      <div className="flex items-center justify-center min-h-[300px]">
+        <div className="text-slate-400">در حال بارگذاری مکان‌ها...</div>
+      </div>
+    )
+  }
+
   return (
     <div className="min-h-screen bg-dark-50">
       <div className="mb-8">
@@ -954,7 +962,7 @@ export default function AdminTimeSlotsPage() {
 
       {/* Add/Edit Dialog */}
       <Dialog open={showModal} onOpenChange={(open) => !open && handleCancel()}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="admin-panel max-w-2xl" data-admin-panel="true">
           <DialogHeader>
             <DialogTitle className="h2-persian text-gradient-bronze">
               {editingId ? "ویرایش سانس" : "افزودن سانس دستی جدید"}

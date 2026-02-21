@@ -26,14 +26,16 @@ import { format } from "date-fns-jalali"
 import { faIR } from "date-fns-jalali/locale"
 import { Plus, Trash2 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
+import { PersianDatePicker } from "@/components/ui/persian-date-picker"
+import { formatNumberWithSeparator, parseFormattedNumber } from "@/lib/utils/number-format"
 
 const emptyForm = {
   code: "",
   type: "percent" as "percent" | "fixed",
   value: 0,
   minOrderAmount: "" as string | number,
-  validFrom: "",
-  validTo: "",
+  validFrom: null as Date | null,
+  validTo: null as Date | null,
   usageLimit: "",
   firstBookingOnly: false,
   isActive: true,
@@ -44,7 +46,7 @@ export default function AdminPromoCodesPage() {
   const [showCreate, setShowCreate] = useState(false)
   const [form, setForm] = useState(emptyForm)
 
-  const { data: promoCodesData } = useQuery({
+  const { data: promoCodesData, isLoading } = useQuery({
     queryKey: ["admin", "promo-codes"],
     queryFn: async () => {
       const res = await axios.get("/api/admin/promo-codes")
@@ -62,8 +64,8 @@ export default function AdminPromoCodesPage() {
         isActive: data.isActive,
       }
       if (data.minOrderAmount !== "" && Number(data.minOrderAmount) >= 0) payload.minOrderAmount = Number(data.minOrderAmount)
-      if (data.validFrom) payload.validFrom = new Date(data.validFrom).toISOString()
-      if (data.validTo) payload.validTo = new Date(data.validTo).toISOString()
+      if (data.validFrom) payload.validFrom = data.validFrom.toISOString()
+      if (data.validTo) payload.validTo = data.validTo.toISOString()
       if (data.usageLimit !== "" && Number(data.usageLimit) >= 0) payload.usageLimit = Number(data.usageLimit)
       const res = await axios.post("/api/admin/promo-codes", payload)
       return res.data
@@ -90,12 +92,20 @@ export default function AdminPromoCodesPage() {
 
   const promoCodes = promoCodesData ?? []
 
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-[300px]">
+        <div className="text-slate-400">در حال بارگذاری کدهای تخفیف...</div>
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-8">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-slate-100">کدهای تخفیف</h1>
-          <p className="text-slate-400 mt-1">مدیریت کدهای تخفیف و پروموشن</p>
+          <h1 className="h1-persian text-gradient-bronze mb-2">کدهای تخفیف</h1>
+          <p className="body-large text-slate-400">مدیریت کدهای تخفیف و پروموشن</p>
         </div>
         <Button onClick={() => setShowCreate(true)} className="gap-2">
           <Plus className="w-4 h-4" />
@@ -163,7 +173,7 @@ export default function AdminPromoCodesPage() {
       </Card>
 
       <Dialog open={showCreate} onOpenChange={setShowCreate}>
-        <DialogContent className="bg-dark-100 border-slate-700 text-slate-100">
+        <DialogContent className="admin-panel bg-dark-100 border-slate-700 text-slate-100" data-admin-panel="true">
           <DialogHeader>
             <DialogTitle>افزودن کد تخفیف</DialogTitle>
           </DialogHeader>
@@ -196,10 +206,13 @@ export default function AdminPromoCodesPage() {
               <div>
                 <Label className="text-slate-300">مقدار</Label>
                 <Input
-                  type="number"
-                  min={0}
-                  value={form.value}
-                  onChange={(e) => setForm((f) => ({ ...f, value: Number(e.target.value) || 0 }))}
+                  type="text"
+                  value={formatNumberWithSeparator(form.value)}
+                  onChange={(e) => {
+                    const cleaned = parseFormattedNumber(e.target.value)
+                    setForm((f) => ({ ...f, value: cleaned === "" ? 0 : Number(cleaned) || 0 }))
+                  }}
+                  placeholder="0"
                   className="mt-1 bg-dark-200 border-slate-600"
                 />
               </div>
@@ -207,30 +220,32 @@ export default function AdminPromoCodesPage() {
             <div>
               <Label className="text-slate-300">حداقل مبلغ سفارش (اختیاری)</Label>
               <Input
-                type="number"
-                min={0}
-                value={form.minOrderAmount}
-                onChange={(e) => setForm((f) => ({ ...f, minOrderAmount: e.target.value }))}
+                type="text"
+                value={form.minOrderAmount === "" ? "" : formatNumberWithSeparator(form.minOrderAmount)}
+                onChange={(e) => {
+                  const cleaned = parseFormattedNumber(e.target.value)
+                  setForm((f) => ({ ...f, minOrderAmount: cleaned === "" ? "" : Number(cleaned) }))
+                }}
                 placeholder="0"
                 className="mt-1 bg-dark-200 border-slate-600"
               />
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <Label className="text-slate-300">اعتبار از (اختیاری)</Label>
-                <Input
-                  type="datetime-local"
+                <PersianDatePicker
+                  label="اعتبار از (اختیاری)"
                   value={form.validFrom}
-                  onChange={(e) => setForm((f) => ({ ...f, validFrom: e.target.value }))}
+                  onChange={(date) => setForm((f) => ({ ...f, validFrom: date }))}
+                  placeholder="تاریخ شروع اعتبار"
                   className="mt-1 bg-dark-200 border-slate-600"
                 />
               </div>
               <div>
-                <Label className="text-slate-300">اعتبار تا (اختیاری)</Label>
-                <Input
-                  type="datetime-local"
+                <PersianDatePicker
+                  label="اعتبار تا (اختیاری)"
                   value={form.validTo}
-                  onChange={(e) => setForm((f) => ({ ...f, validTo: e.target.value }))}
+                  onChange={(date) => setForm((f) => ({ ...f, validTo: date }))}
+                  placeholder="تاریخ پایان اعتبار"
                   className="mt-1 bg-dark-200 border-slate-600"
                 />
               </div>

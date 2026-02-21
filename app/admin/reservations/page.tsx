@@ -27,7 +27,9 @@ export default function AdminReservationsPage() {
   const [dateFilter, setDateFilter] = useState<Date | null>(null)
   const [locationFilter, setLocationFilter] = useState<string | undefined>(undefined)
   const [sectionFilter, setSectionFilter] = useState<string[]>([])
-  const [statusFilter, setStatusFilter] = useState<string>("all")
+  const [statusFilter, setStatusFilter] = useState<string>(
+    () => searchParams.get("status") || "all"
+  )
 
   useWebSocketQueryInvalidation()
 
@@ -49,7 +51,7 @@ export default function AdminReservationsPage() {
     updateStatusMutation.mutate({ id: reservationId, status: newStatus })
   }
 
-  const { data: reservationsData } = useQuery({
+  const { data: reservationsData, isLoading: isLoadingReservations } = useQuery({
     queryKey: ["admin", "reservations", userIdFilter],
     queryFn: async () => {
       const url = userIdFilter ? `/api/reservations?userId=${encodeURIComponent(userIdFilter)}` : "/api/reservations"
@@ -58,7 +60,7 @@ export default function AdminReservationsPage() {
     },
   })
 
-  const { data: sectionsData } = useQuery({
+  const { data: sectionsData, isLoading: isLoadingSections } = useQuery({
     queryKey: ["sections"],
     queryFn: async () => {
       const response = await axios.get("/api/sections")
@@ -66,7 +68,7 @@ export default function AdminReservationsPage() {
     },
   })
 
-  const { data: locationsData } = useQuery({
+  const { data: locationsData, isLoading: isLoadingLocations } = useQuery({
     queryKey: ["locations"],
     queryFn: async () => {
       const response = await axios.get("/api/locations?active=1")
@@ -113,6 +115,15 @@ export default function AdminReservationsPage() {
     }
     return list
   }, [reservationsData, dateFilter, locationFilter, sectionFilter, statusFilter])
+
+  const isLoading = isLoadingReservations || isLoadingSections || isLoadingLocations
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-[300px]">
+        <div className="text-slate-400">در حال بارگذاری رزروها...</div>
+      </div>
+    )
+  }
 
   return (
     <div className="min-h-screen bg-dark-50">

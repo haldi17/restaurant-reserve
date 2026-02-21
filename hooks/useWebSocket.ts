@@ -16,8 +16,8 @@ export function useWebSocket() {
       return
     }
 
-    // Only connect for staff and admin
-    if (user.role !== "staff" && user.role !== "admin") {
+    // Connect for staff, admin, and kitchen (real-time orders)
+    if (user.role !== "staff" && user.role !== "admin" && user.role !== "kitchen") {
       return
     }
 

@@ -35,7 +35,7 @@ export default function Home() {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const heroRef = useRef<HTMLDivElement | null>(null)
 
-  const { data: eventData } = useQuery({
+  const { data: eventData, isLoading: isLoadingEvent } = useQuery({
     queryKey: ["public", "active-event"],
     queryFn: async () => {
       const response = await axios.get("/api/events?active=1")
@@ -43,7 +43,7 @@ export default function Home() {
     },
   })
 
-  const { data: galleryData } = useQuery({
+  const { data: galleryData, isLoading: isLoadingGallery } = useQuery({
     queryKey: ["public", "home-gallery"],
     queryFn: async () => {
       const response = await axios.get("/api/site-content/home-gallery")
@@ -56,7 +56,7 @@ export default function Home() {
     },
   })
 
-  const { data: testimonialsData } = useQuery({
+  const { data: testimonialsData, isLoading: isLoadingTestimonials } = useQuery({
     queryKey: ["public", "home-testimonials"],
     queryFn: async () => {
       const response = await axios.get("/api/site-content/home-testimonials")
@@ -68,7 +68,7 @@ export default function Home() {
     },
   })
 
-  const { data: contactData } = useQuery({
+  const { data: contactData, isLoading: isLoadingContact } = useQuery({
     queryKey: ["public", "home-contact"],
     queryFn: async () => {
       const response = await axios.get("/api/site-content/home-contact")
@@ -85,13 +85,15 @@ export default function Home() {
     },
   })
 
-  const { data: locationsData } = useQuery({
+  const { data: locationsData, isLoading: isLoadingLocations } = useQuery({
     queryKey: ["public", "locations"],
     queryFn: async () => {
       const response = await axios.get("/api/locations?active=1")
       return response.data.locations || []
     },
   })
+
+  const isLoading = isLoadingEvent || isLoadingGallery || isLoadingTestimonials || isLoadingContact || isLoadingLocations
 
   // GSAP Animations - run once on mount, only re-run when eventData loads
   useEffect(() => {
@@ -318,6 +320,14 @@ export default function Home() {
   const daysUntilEvent = eventDate
     ? Math.ceil((eventDate.getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24))
     : null
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-dark-50">
+        <div className="text-slate-400">در حال بارگذاری...</div>
+      </div>
+    )
+  }
 
   return (
     <div ref={containerRef} className="min-h-screen bg-dark-50 relative overflow-hidden">

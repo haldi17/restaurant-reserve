@@ -95,7 +95,7 @@ export default function AdminPricingPage() {
   const [selectedSectionId, setSelectedSectionId] = useState<string | null>(null)
   const [formData, setFormData] = useState(emptyForm)
 
-  const { data: locations = [] } = useQuery({
+  const { data: locations = [], isLoading: isLoadingLocations } = useQuery({
     queryKey: ["admin", "locations"],
     queryFn: async () => {
       const response = await axios.get("/api/locations")
@@ -373,6 +373,14 @@ export default function AdminPricingPage() {
       return rules.filter(r => r.specificDate !== null)
     }
     return []
+  }
+
+  if (isLoadingLocations) {
+    return (
+      <div className="flex items-center justify-center min-h-[300px]">
+        <div className="text-slate-400">در حال بارگذاری مکان‌ها...</div>
+      </div>
+    )
   }
 
   return (
@@ -808,7 +816,7 @@ export default function AdminPricingPage() {
           setSelectedSectionId(null)
         }
       }}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="admin-panel max-w-2xl" data-admin-panel="true">
           <DialogHeader>
             <DialogTitle className="h3-persian text-gradient-bronze">
               {editingId ? "ویرایش قاعده قیمت‌گذاری" : "افزودن قاعده قیمت‌گذاری"}

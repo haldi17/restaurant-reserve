@@ -13,6 +13,7 @@ datasource db {
 enum UserRole {
   admin
   staff
+  kitchen
   client
   customer_club
 }
@@ -52,6 +53,15 @@ enum PromoType {
   fixed
 }
 
+enum OrderStatus {
+  pending_sms
+  confirmed
+  preparing
+  ready
+  completed
+  cancelled
+}
+
 model User {
   id           String   @id @default(cuid())
   phone        String   @unique
@@ -66,7 +76,9 @@ model User {
   reservations         Reservation[]
   customerClub         CustomerClub?
   otpCodes             OTPCode[]
-  staffSectionAssignments StaffSectionAssignment[]
+  staffSectionAssignments   StaffSectionAssignment[]
+  staffLocationAssignments StaffLocationAssignment[]
+  ordersConfirmed      Order[]         @relation("ConfirmedByStaff")
 
   @@index([phone])
   @@index([role])
@@ -103,6 +115,8 @@ model Location {
   sections     Section[]
   reservations Reservation[]
   timeSlots    TimeSlot[]
+  orders       Order[]
+  staffLocationAssignments StaffLocationAssignment[]
 
   @@index([isActive])
   @@index([type])
@@ -131,6 +145,7 @@ model Section {
   staffAssignments  StaffSectionAssignment[]
   tables            Table[]
   timeSlots         TimeSlot[]
+  orders            Order[]
 
   @@index([locationId])
   @@index([name, locationId]) // Unique per location
@@ -336,6 +351,21 @@ model StaffSectionAssignment {
   @@index([sectionId])
 }
 
+model StaffLocationAssignment {
+  id         String   @id @default(cuid())
+  staffId    String
+  locationId String
+  assignedAt DateTime @default(now())
+  assignedBy String?   // User ID of admin who assigned
+
+  staff    User     @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@unique([staffId, locationId])
+  @@index([staffId])
+  @@index([locationId])
+}
+
 model Table {
   id           String   @id @default(cuid())
   sectionId    String
@@ -362,6 +392,7 @@ model Table {
 
   section      Section       @relation(fields: [sectionId], references: [id], onDelete: Cascade)
   reservations Reservation[]
+  orders       Order[]
 
   @@index([sectionId])
   @@index([sectionId, isActive])
@@ -386,4 +417,146 @@ model TimeSlot {
   @@index([date])
   @@index([isActive])
   @@index([locationId, sectionId, date, sans])
+}
+
+// ---- Menu & ordering (additive; does not change reservation/payment) ----
+
+// Managed options for menu item "kitchen station" (KDS filter) and "badge" (display label)
+model KitchenStation {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model MenuBadge {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model MenuCategory {
+  id        String   @id @default(cuid())
+  name      String
+  imageUrl  String?
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  items MenuItem[]
+
+  @@index([isActive])
+  @@index([sortOrder])
+}
+
+model MenuItem {
+  id           String   @id @default(cuid())
+  categoryId   String
+  name         String
+  description  String?
+  imageUrl     String?
+  price        Float
+  originalPrice Float?  // For discount display (crossed-out)
+  badge        String?  // e.g. "پرفروش"
+  sortOrder    Int      @default(0)
+  isActive     Boolean  @default(true)
+  kitchenStation String?  // e.g. "گریل" for KDS filter
+  dietaryTags  Json?    // e.g. ["vegetarian"]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  category MenuCategory   @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  variants MenuItemVariant[]
+  orderItems OrderItem[]
+
+  @@index([categoryId])
+  @@index([isActive])
+  @@index([sortOrder])
+}
+
+model MenuItemVariant {
+  id            String   @id @default(cuid())
+  menuItemId    String
+  name          String   // e.g. "کوچک", "بزرگ"
+  priceModifier Float    @default(0) // Added to item price
+  sortOrder     Int      @default(0)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  menuItem   MenuItem    @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  orderItems OrderItem[]
+
+  @@index([menuItemId])
+}
+
+model Order {
+  id                 String      @id @default(cuid())
+  tableId            String
+  sectionId          String
+  locationId         String
+  status             OrderStatus @default(pending_sms)
+  customerPhone      String?
+  userId             String?     // If logged-in client
+  smsConfirmedAt    DateTime?
+  confirmedByStaffId String?     // For POS orders (no SMS)
+  notes              String?
+  discountAmount     Float       @default(0)
+  discountReason     String?
+  isPriority         Boolean     @default(false)
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+
+  table           Table    @relation(fields: [tableId], references: [id], onDelete: Cascade)
+  section         Section  @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  location        Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  items           OrderItem[]
+  confirmedByStaff User?   @relation("ConfirmedByStaff", fields: [confirmedByStaffId], references: [id], onDelete: SetNull)
+  confirmationCode OrderConfirmationCode?
+
+  @@index([tableId])
+  @@index([sectionId])
+  @@index([locationId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model OrderItem {
+  id                String   @id @default(cuid())
+  orderId           String
+  menuItemId        String
+  menuItemVariantId String?
+  variantSnapshot   Json?    // { name, priceModifier } at order time
+  modifierSnapshot  Json?    // [{ name, priceModifier }] for chosen modifiers
+  quantity          Int
+  unitPrice         Float    // Final price per unit
+  lineNote          String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  order        Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItem     MenuItem      @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  menuItemVariant MenuItemVariant? @relation(fields: [menuItemVariantId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@index([menuItemId])
+}
+
+model OrderConfirmationCode {
+  id        String   @id @default(cuid())
+  orderId   String   @unique
+  phone     String
+  code      String
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, phone, code])
+  @@index([expiresAt])
 }

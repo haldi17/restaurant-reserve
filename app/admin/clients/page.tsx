@@ -47,7 +47,7 @@ export default function AdminClientsPage() {
     return () => clearTimeout(t)
   }, [search])
 
-  const { data: clientsData } = useQuery({
+  const { data: clientsData, isLoading: isLoadingClients } = useQuery({
     queryKey: ["admin", "clients", sortBy, sortOrder, searchDebounced],
     queryFn: async () => {
       const params = new URLSearchParams({ sortBy, sortOrder })
@@ -115,12 +115,20 @@ export default function AdminClientsPage() {
   const selectAll = () => setSelectedIds(new Set(clients.map((c: any) => c.id)))
   const clearSelection = () => setSelectedIds(new Set())
 
+  if (isLoadingClients) {
+    return (
+      <div className="flex items-center justify-center min-h-[300px]">
+        <div className="text-slate-400">در حال بارگذاری مشتریان...</div>
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-100">مشتریان</h1>
-          <p className="text-slate-400 mt-1">لیست مشتریان، ارسال پیامک و کد تخفیف</p>
+          <h1 className="h1-persian text-gradient-bronze mb-2">باشگاه مشتریان</h1>
+          <p className="body-large text-slate-400">فیلتر و مدیریت مشتریان، ارسال پیامک و کد تخفیف</p>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" onClick={() => { setSendAllSms(true); setSmsModal(true); }} className="gap-2">
@@ -229,7 +237,7 @@ export default function AdminClientsPage() {
       </Card>
 
       <Dialog open={smsModal} onOpenChange={setSmsModal}>
-        <DialogContent className="bg-dark-100 border-slate-700 text-slate-100">
+        <DialogContent className="admin-panel bg-dark-100 border-slate-700 text-slate-100" data-admin-panel="true">
           <DialogHeader>
             <DialogTitle>{sendAllSms ? "ارسال پیامک به همه مشتریان" : "ارسال پیامک تبلیغاتی"}</DialogTitle>
           </DialogHeader>
@@ -253,7 +261,7 @@ export default function AdminClientsPage() {
       </Dialog>
 
       <Dialog open={promoModal} onOpenChange={setPromoModal}>
-        <DialogContent className="bg-dark-100 border-slate-700 text-slate-100">
+        <DialogContent className="admin-panel bg-dark-100 border-slate-700 text-slate-100" data-admin-panel="true">
           <DialogHeader>
             <DialogTitle>{sendAllPromo ? "ارسال کد تخفیف به همه" : "ارسال کد تخفیف"}</DialogTitle>
           </DialogHeader>
