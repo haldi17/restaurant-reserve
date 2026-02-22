@@ -3,6 +3,8 @@ import { prisma } from "@/lib/db/prisma"
 import { getAuthToken } from "@/lib/auth/middleware"
 import { verifyToken } from "@/lib/auth/jwt"
 import { LocationType } from "@prisma/client"
+import { getIO } from "@/lib/websocket/server"
+import { emitAdminLocationsInvalidations } from "@/lib/websocket/invalidation"
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url)
@@ -65,6 +67,7 @@ export async function POST(request: NextRequest) {
       },
     })
 
+    emitAdminLocationsInvalidations(getIO())
     return NextResponse.json({ location })
   } catch (error: any) {
     return NextResponse.json(

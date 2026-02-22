@@ -1,101 +1,132 @@
 import { Server as SocketIOServer } from "socket.io"
 import { getIO } from "./server"
 
+type QueryKey = (string | number)[]
+
+function emitToRooms(
+  socketIO: SocketIOServer,
+  rooms: string[],
+  queryKey: QueryKey,
+  options?: { broadcast?: boolean }
+) {
+  const keyStr = JSON.stringify(queryKey)
+  for (const room of rooms) {
+    if (options?.broadcast && room === "broadcast") {
+      socketIO.emit("query:invalidate", { queryKey })
+    } else {
+      socketIO.to(room).emit("query:invalidate", { queryKey })
+    }
+  }
+}
+
 /**
- * Centralized function to emit WebSocket query invalidations for reservation changes.
- * Ensures all relevant queries are invalidated when reservations are created, updated, or cancelled.
- * If io is null, uses getIO() so it works after Next.js module reloads.
+ * Emit query invalidations to given rooms. Used by domain-specific emitters.
+ */
+export function emitQueryInvalidation(
+  io: SocketIOServer | null | undefined,
+  rooms: string[],
+  queryKey: QueryKey,
+  options?: { broadcast?: boolean }
+) {
+  const socketIO = io ?? getIO()
+  if (!socketIO) return
+  emitToRooms(socketIO, rooms, queryKey, options)
+}
+
+/**
+ * Reservation changes: staff, admin, and client-facing reservation/my-reservations.
  */
 export function emitReservationInvalidations(
   io: SocketIOServer | null | undefined,
   sectionId?: string | null
 ) {
   const socketIO = io ?? getIO()
-  if (!socketIO) {
-    console.error("[WebSocket] Cannot emit invalidations: io is null. Real-time updates will not run.")
-    return
-  }
+  if (!socketIO) return
 
-  console.log("[WebSocket] Emitting reservation invalidations", { sectionId })
-
-  const toEmit: { room: string; queryKey: (string | number)[] }[] = [
-    { room: "staff", queryKey: ["staff", "reservations"] },
-    { room: "staff", queryKey: ["reservations", "floor-plan"] },
-    { room: "staff", queryKey: ["table-availability"] },
-    { room: "staff", queryKey: ["section-floor-plan"] },
-    { room: "admin", queryKey: ["admin", "reservations"] },
-    { room: "admin", queryKey: ["admin", "stats"] },
-    { room: "admin", queryKey: ["admin", "recent-reservations"] },
-    { room: "broadcast", queryKey: ["reservation"] },
-    { room: "broadcast", queryKey: ["customer-club", "reservations"] },
+  const toEmit: { rooms: string[]; queryKey: QueryKey; broadcast?: boolean }[] = [
+    { rooms: ["staff"], queryKey: ["staff", "reservations"] },
+    { rooms: ["staff"], queryKey: ["reservations", "floor-plan"] },
+    { rooms: ["staff"], queryKey: ["table-availability"] },
+    { rooms: ["staff"], queryKey: ["section-floor-plan"] },
+    { rooms: ["admin"], queryKey: ["admin", "reservations"] },
+    { rooms: ["admin"], queryKey: ["admin", "stats"] },
+    { rooms: ["admin"], queryKey: ["admin", "recent-reservations"] },
+    { rooms: ["admin"], queryKey: ["admin", "reports"] },
+    { rooms: ["broadcast"], queryKey: ["reservation"], broadcast: true },
+    { rooms: ["broadcast"], queryKey: ["client", "reservations"], broadcast: true },
+    { rooms: ["broadcast"], queryKey: ["my-reservations"], broadcast: true },
   ]
   if (sectionId) {
-    const sectionRoom = `staff:section:${sectionId}`
     toEmit.push(
-      { room: sectionRoom, queryKey: ["staff", "reservations"] },
-      { room: sectionRoom, queryKey: ["reservations", "floor-plan"] },
-      { room: sectionRoom, queryKey: ["table-availability"] },
-      { room: sectionRoom, queryKey: ["section-floor-plan"] }
+      { rooms: [`staff:section:${sectionId}`], queryKey: ["staff", "reservations"] },
+      { rooms: [`staff:section:${sectionId}`], queryKey: ["reservations", "floor-plan"] },
+      { rooms: [`staff:section:${sectionId}`], queryKey: ["table-availability"] },
+      { rooms: [`staff:section:${sectionId}`], queryKey: ["section-floor-plan"] }
     )
-    console.log("[WebSocket] Also emitting to section room:", sectionRoom)
   }
-
-  try {
-    for (const { room, queryKey } of toEmit) {
-      const keyStr = JSON.stringify(queryKey)
-      if (room === "broadcast") {
-        socketIO.emit("query:invalidate", { queryKey })
-        console.log("[WebSocket] Emitted query:invalidate (broadcast) queryKey:", keyStr)
-      } else {
-        socketIO.to(room).emit("query:invalidate", { queryKey })
-        console.log("[WebSocket] Emitted query:invalidate to room", room, "queryKey:", keyStr)
-      }
-    }
-    console.log("[WebSocket] Invalidations emitted successfully")
-  } catch (err) {
-    console.error("[WebSocket] Error emitting invalidations:", err)
+  for (const { rooms, queryKey, broadcast } of toEmit) {
+    emitToRooms(socketIO, rooms, queryKey, { broadcast })
   }
 }
 
 /**
- * Emit WebSocket query invalidations for order changes (create, update, cancel).
- * Kitchen and POS clients refetch so they stay real-time.
+ * Order changes: kitchen, staff, admin, pos (tables list, table orders, checkout/bill).
  */
 export function emitOrderInvalidations(
   io: SocketIOServer | null | undefined,
   options?: { sectionId?: string | null; tableId?: string | null }
 ) {
   const socketIO = io ?? getIO()
-  if (!socketIO) {
-    console.error("[WebSocket] Cannot emit order invalidations: io is null.")
-    return
-  }
+  if (!socketIO) return
 
   const { sectionId, tableId } = options ?? {}
-  console.log("[WebSocket] Emitting order invalidations", { sectionId, tableId })
-
-  const toEmit: { room: string; queryKey: (string | number)[] }[] = [
-    { room: "kitchen", queryKey: ["kitchen", "orders"] },
-    { room: "staff", queryKey: ["pos", "tables"] },
-    { room: "admin", queryKey: ["pos", "tables"] },
+  const toEmit: { rooms: string[]; queryKey: QueryKey }[] = [
+    { rooms: ["kitchen"], queryKey: ["kitchen", "orders"] },
+    { rooms: ["staff", "admin", "pos"], queryKey: ["pos", "tables"] },
+    { rooms: ["staff", "admin", "pos"], queryKey: ["pos", "checkout"] },
   ]
   if (sectionId) {
-    toEmit.push({ room: `staff:section:${sectionId}`, queryKey: ["pos", "tables"] })
+    toEmit.push({ rooms: [`staff:section:${sectionId}`], queryKey: ["pos", "tables"] })
   }
   if (tableId) {
-    toEmit.push({ room: "staff", queryKey: ["pos", "tables", tableId, "orders"] })
-    toEmit.push({ room: "admin", queryKey: ["pos", "tables", tableId, "orders"] })
+    toEmit.push(
+      { rooms: ["staff", "admin", "pos"], queryKey: ["pos", "tables", tableId, "orders"] }
+    )
     if (sectionId) {
-      toEmit.push({ room: `staff:section:${sectionId}`, queryKey: ["pos", "tables", tableId, "orders"] })
+      toEmit.push({ rooms: [`staff:section:${sectionId}`], queryKey: ["pos", "tables", tableId, "orders"] })
     }
   }
+  for (const { rooms, queryKey } of toEmit) {
+    emitToRooms(socketIO, rooms, queryKey)
+  }
+}
 
-  try {
-    for (const { room, queryKey } of toEmit) {
-      socketIO.to(room).emit("query:invalidate", { queryKey })
-    }
-    console.log("[WebSocket] Order invalidations emitted successfully")
-  } catch (err) {
-    console.error("[WebSocket] Error emitting order invalidations:", err)
-  }
+/** Admin: staff list, sections-all, locations (used by admin staff, pos, kitchen pages). */
+export function emitAdminStaffInvalidations(io: SocketIOServer | null | undefined) {
+  const socketIO = io ?? getIO()
+  if (!socketIO) return
+  emitToRooms(socketIO, ["admin"], ["admin", "staff"])
+  emitToRooms(socketIO, ["admin"], ["admin", "sections-all"])
+  emitToRooms(socketIO, ["admin"], ["admin", "locations"])
+}
+
+/** Admin: locations list. */
+export function emitAdminLocationsInvalidations(io: SocketIOServer | null | undefined) {
+  const socketIO = io ?? getIO()
+  if (!socketIO) return
+  emitToRooms(socketIO, ["admin"], ["admin", "locations"])
+  emitToRooms(socketIO, ["admin"], ["sections"])
+  emitToRooms(socketIO, ["admin"], ["locations"])
+}
+
+/** Admin: sections (and section-closures, time-slots, floor-plan). */
+export function emitAdminSectionsInvalidations(io: SocketIOServer | null | undefined) {
+  const socketIO = io ?? getIO()
+  if (!socketIO) return
+  emitToRooms(socketIO, ["admin"], ["admin", "sections"])
+  emitToRooms(socketIO, ["admin"], ["admin", "sections", ""])
+  emitToRooms(socketIO, ["admin"], ["admin", "section-closures"])
+  emitToRooms(socketIO, ["admin"], ["admin", "all-section-closures"])
+  emitToRooms(socketIO, ["admin"], ["sections"])
+  emitToRooms(socketIO, ["admin", "staff"], ["section-floor-plan"])
 }

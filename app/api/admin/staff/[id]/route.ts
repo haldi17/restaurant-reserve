@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server"
 import { getAuthToken } from "@/lib/auth/middleware"
 import { verifyToken } from "@/lib/auth/jwt"
 import { prisma } from "@/lib/db/prisma"
+import { getIO } from "@/lib/websocket/server"
+import { emitAdminStaffInvalidations } from "@/lib/websocket/invalidation"
 
 function requireAdmin(request: NextRequest) {
   const token = getAuthToken(request)
@@ -28,15 +30,31 @@ export async function PATCH(
   try {
     const { id } = await params
     const body = await request.json()
-    const { name, imageUrl, gender, phone } = body
+    const { name, imageUrl, gender, phone, role: requestRole } = body
 
     const user = await prisma.user.findUnique({
-      where: { id, role: { in: ["staff", "kitchen"] } },
+      where: { id },
     })
     if (!user) {
       return NextResponse.json(
-        { error: "کارمند یافت نشد" },
+        { error: "کاربر یافت نشد" },
         { status: 404 }
+      )
+    }
+
+    // Admin can only set: staff, pos, kitchen (persist as-is)
+    const normalizedRole: "staff" | "pos" | "kitchen" | undefined =
+      requestRole === "kitchen"
+        ? "kitchen"
+        : requestRole === "pos"
+          ? "pos"
+          : requestRole === "staff"
+            ? "staff"
+            : undefined
+    if (requestRole !== undefined && normalizedRole === undefined) {
+      return NextResponse.json(
+        { error: "نقش نامعتبر است. فقط Staff، POS و Kitchen مجاز هستند." },
+        { status: 400 }
       )
     }
 
@@ -62,7 +80,13 @@ export async function PATCH(
       }
     }
 
-    const data: { name?: string | null; imageUrl?: string | null; gender?: string | null; phone?: string } = {}
+    const data: {
+      name?: string | null
+      imageUrl?: string | null
+      gender?: string | null
+      phone?: string
+      role?: "staff" | "pos" | "kitchen"
+    } = {}
     if (name !== undefined) data.name = name === "" ? null : name
     if (imageUrl !== undefined) data.imageUrl = imageUrl === "" ? null : imageUrl
     if (gender !== undefined) data.gender = gender === "" ? null : gender
@@ -70,12 +94,14 @@ export async function PATCH(
       const normalizedPhone = phone.trim().replace(/\s/g, "")
       data.phone = normalizedPhone || undefined
     }
+    if (normalizedRole !== undefined) data.role = normalizedRole
 
     const updated = await prisma.user.update({
       where: { id },
       data: Object.keys(data).length ? data : undefined,
     })
 
+    emitAdminStaffInvalidations(getIO())
     return NextResponse.json({ user: updated })
   } catch (error: any) {
     console.error("Update staff error:", error)
@@ -97,7 +123,7 @@ export async function DELETE(
     const { id } = await params
 
     const user = await prisma.user.findUnique({
-      where: { id, role: { in: ["staff", "kitchen"] } },
+      where: { id, role: { in: ["staff", "pos", "kitchen"] } },
     })
     if (!user) {
       return NextResponse.json(
@@ -114,6 +140,7 @@ export async function DELETE(
       }),
     ])
 
+    emitAdminStaffInvalidations(getIO())
     return NextResponse.json({ success: true })
   } catch (error: any) {
     console.error("Remove staff error:", error)

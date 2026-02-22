@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/db/prisma"
-import { verifyPaymentCallback, verifyPayment } from "@/lib/payment/band-saman"
+import { getGateway } from "@/lib/payment/registry"
 import { sendReservationConfirmation } from "@/lib/sms/dgtech24"
 import { getIO } from "@/lib/websocket/server"
 import { emitReservationInvalidations } from "@/lib/websocket/invalidation"
@@ -19,7 +19,6 @@ export async function GET(request: NextRequest) {
       )
     }
 
-    // Extract payment ID from order ID (format: RES-{reservationId}-{timestamp})
     const orderIdParts = orderId?.split("-")
     if (!orderIdParts || orderIdParts.length < 2) {
       return NextResponse.redirect(
@@ -29,7 +28,6 @@ export async function GET(request: NextRequest) {
 
     const reservationId = orderIdParts[1]
 
-    // Find payment by reservation ID
     const payment = await prisma.payment.findFirst({
       where: {
         reservationId,
@@ -51,11 +49,24 @@ export async function GET(request: NextRequest) {
       )
     }
 
-    // Verify payment
-    const verification = verifyPaymentCallback(token, resCode, refNum || undefined)
+    const gatewaySlug = payment.gatewaySlug ?? "band_saman"
+    const adapter = getGateway(gatewaySlug)
+    if (!adapter) {
+      await prisma.payment.update({
+        where: { id: payment.id },
+        data: {
+          status: "failed",
+          gatewayResponse: { error: "Gateway not found" } as any,
+        },
+      })
+      return NextResponse.redirect(
+        `${process.env.NEXTAUTH_URL || "http://localhost:3000"}/payment/failed?error=Gateway+not+found`
+      )
+    }
+
+    const verification = adapter.verifyCallback(token, resCode, refNum ?? undefined)
 
     if (!verification.success) {
-      // Update payment status to failed
       await prisma.payment.update({
         where: { id: payment.id },
         data: {
@@ -73,9 +84,8 @@ export async function GET(request: NextRequest) {
       )
     }
 
-    // If refNum provided, verify with gateway
     if (refNum) {
-      const gatewayVerification = await verifyPayment(token, refNum)
+      const gatewayVerification = await adapter.verify(token, refNum)
 
       if (!gatewayVerification.success) {
         await prisma.payment.update({
@@ -96,7 +106,6 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // Update payment status to paid
     await prisma.payment.update({
       where: { id: payment.id },
       data: {
@@ -111,7 +120,6 @@ export async function GET(request: NextRequest) {
       },
     })
 
-    // Update reservation status to payment_completed when payment is done
     const updatedReservation = await prisma.reservation.update({
       where: { id: payment.reservationId },
       data: {
@@ -123,11 +131,9 @@ export async function GET(request: NextRequest) {
       },
     })
 
-    // Emit WebSocket event for query invalidation
     const io = getIO()
     emitReservationInvalidations(io, updatedReservation.sectionId)
 
-    // Send confirmation SMS
     try {
       await sendReservationConfirmation(payment.reservation.user.phone, {
         date: new Date(payment.reservation.date).toLocaleDateString("fa-IR"),
@@ -137,10 +143,8 @@ export async function GET(request: NextRequest) {
       })
     } catch (smsError) {
       console.error("SMS sending error:", smsError)
-      // Don't fail the payment if SMS fails
     }
 
-    // Update customer club stats
     await prisma.customerClub.upsert({
       where: { userId: payment.reservation.userId },
       update: {

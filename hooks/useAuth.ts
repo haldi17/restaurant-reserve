@@ -80,6 +80,8 @@ export function useAuth() {
         router.push("/admin")
       } else if (data.user?.role === "staff") {
         router.push("/staff")
+      } else if (data.user?.role === "pos") {
+        router.push("/pos")
       } else if (data.user?.role === "kitchen") {
         router.push("/kitchen")
       } else if (isSafeRedirect(redirect)) {
@@ -128,6 +130,8 @@ export function useAuth() {
         router.push("/admin")
       } else if (data.user?.role === "staff") {
         router.push("/staff")
+      } else if (data.user?.role === "pos") {
+        router.push("/pos")
       } else if (data.user?.role === "kitchen") {
         router.push("/kitchen")
       } else if (isSafeRedirect(redirect)) {

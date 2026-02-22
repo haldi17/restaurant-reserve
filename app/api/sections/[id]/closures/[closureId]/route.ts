@@ -3,6 +3,8 @@ import { prisma } from "@/lib/db/prisma"
 import { getAuthToken } from "@/lib/auth/middleware"
 import { verifyToken } from "@/lib/auth/jwt"
 import { z } from "zod"
+import { getIO } from "@/lib/websocket/server"
+import { emitAdminTimeSlotsInvalidations } from "@/lib/websocket/invalidation"
 
 const updateClosureSchema = z.object({
   date: z.string().datetime().optional(),
@@ -62,6 +64,7 @@ export async function PATCH(
       data: updateData,
     })
 
+    emitAdminTimeSlotsInvalidations(getIO())
     return NextResponse.json({ closure })
   } catch (error: any) {
     if (error.code === "P2025") {
@@ -108,6 +111,7 @@ export async function DELETE(
       where: { id: closureId },
     })
 
+    emitAdminTimeSlotsInvalidations(getIO())
     return NextResponse.json({ success: true })
   } catch (error: any) {
     if (error.code === "P2025") {

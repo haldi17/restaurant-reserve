@@ -3,6 +3,8 @@ import { prisma } from "@/lib/db/prisma"
 import { getAuthToken } from "@/lib/auth/middleware"
 import { verifyToken } from "@/lib/auth/jwt"
 import { z } from "zod"
+import { getIO } from "@/lib/websocket/server"
+import { emitAdminPricingInvalidations } from "@/lib/websocket/invalidation"
 
 const updatePricingRuleSchema = z.object({
   sectionId: z.string().min(1).optional(),
@@ -86,6 +88,7 @@ export async function PATCH(
       },
     })
 
+    emitAdminPricingInvalidations(getIO())
     return NextResponse.json({ rule })
   } catch (error: any) {
     if (error.code === "P2025") {
@@ -133,6 +136,7 @@ export async function DELETE(
       where: { id },
     })
 
+    emitAdminPricingInvalidations(getIO())
     return NextResponse.json({ success: true })
   } catch (error: any) {
     if (error.code === "P2025") {

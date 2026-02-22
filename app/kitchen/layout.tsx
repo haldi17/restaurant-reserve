@@ -3,6 +3,7 @@
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute"
 import { UserRole } from "@prisma/client"
 import { useAuth } from "@/hooks/useAuth"
+import { useWebSocketQueryInvalidation } from "@/hooks/useWebSocketQueryInvalidation"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 
@@ -12,6 +13,7 @@ export default function KitchenLayout({
   children: React.ReactNode
 }) {
   const { logout } = useAuth()
+  useWebSocketQueryInvalidation()
 
   return (
     <ProtectedRoute allowedRoles={[UserRole.kitchen, UserRole.admin]}>

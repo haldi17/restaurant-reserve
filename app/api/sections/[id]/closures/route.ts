@@ -3,6 +3,8 @@ import { prisma } from "@/lib/db/prisma"
 import { getAuthToken } from "@/lib/auth/middleware"
 import { verifyToken } from "@/lib/auth/jwt"
 import { z } from "zod"
+import { getIO } from "@/lib/websocket/server"
+import { emitAdminTimeSlotsInvalidations } from "@/lib/websocket/invalidation"
 
 const createClosureSchema = z.object({
   date: z.string().datetime(),
@@ -89,6 +91,7 @@ export async function POST(
       },
     })
 
+    emitAdminTimeSlotsInvalidations(getIO())
     return NextResponse.json({ closure })
   } catch (error: any) {
     console.error("Create closure error:", error)

@@ -106,7 +106,7 @@ export default function AdminReportsPage() {
             <div className="rounded-lg bg-dark-200/80 px-4 py-3">
               <p className="text-xs text-slate-500">مشتریان</p>
               <p className="text-xl font-semibold text-slate-200">{users.clients ?? 0}</p>
-              <Link href="/admin/clients" className="text-xs text-bronze-400 hover:underline">باشگاه مشتریان</Link>
+              <Link href="/admin/clients" className="text-xs text-bronze-400 hover:underline">مشتریان</Link>
             </div>
             <div className="rounded-lg bg-dark-200/80 px-4 py-3">
               <p className="text-xs text-slate-500">کد تخفیف فعال</p>

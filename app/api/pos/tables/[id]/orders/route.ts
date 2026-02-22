@@ -11,21 +11,26 @@ export async function GET(
     const token = getAuthToken(request)
     if (!token) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     const payload = verifyToken(token)
-    if (!payload || payload.role !== "staff") {
-      return NextResponse.json({ error: "Forbidden – فقط کارمند سالن" }, { status: 403 })
+    const isAdmin = payload?.role === "admin"
+    const isStaff = payload?.role === "staff"
+    const isPos = payload?.role === "pos"
+    if (!payload || (!isAdmin && !isStaff && !isPos)) {
+      return NextResponse.json({ error: "Forbidden – فقط کارمند، صندوق یا ادمین" }, { status: 403 })
     }
 
     const tableId = (await params).id
 
     const table = await prisma.table.findUnique({
-        where: { id: tableId },
-        select: { sectionId: true },
-      })
-      if (!table) return NextResponse.json({ error: "میز یافت نشد" }, { status: 404 })
-    const assignment = await prisma.staffSectionAssignment.findFirst({
-      where: { staffId: payload.userId, sectionId: table.sectionId },
+      where: { id: tableId },
+      select: { sectionId: true },
     })
-    if (!assignment) return NextResponse.json({ error: "دسترسی به این میز ندارید" }, { status: 403 })
+    if (!table) return NextResponse.json({ error: "میز یافت نشد" }, { status: 404 })
+    if (!isAdmin && !isPos && payload.role === "staff") {
+      const assignment = await prisma.staffSectionAssignment.findFirst({
+        where: { staffId: payload.userId, sectionId: table.sectionId },
+      })
+      if (!assignment) return NextResponse.json({ error: "دسترسی به این میز ندارید" }, { status: 403 })
+    }
 
     const orders = await prisma.order.findMany({
       where: {

@@ -53,7 +53,6 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Generate JWT token
     const token = signToken({
       userId: user.id,
       phone: user.phone,

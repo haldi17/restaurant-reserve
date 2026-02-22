@@ -3,6 +3,8 @@ import { getAuthToken } from "@/lib/auth/middleware"
 import { verifyToken } from "@/lib/auth/jwt"
 import { prisma } from "@/lib/db/prisma"
 import { z } from "zod"
+import { getIO } from "@/lib/websocket/server"
+import { emitAdminKitchenStationsInvalidations } from "@/lib/websocket/invalidation"
 
 const createSchema = z.object({
   name: z.string().min(1, "نام الزامی است"),
@@ -46,6 +48,7 @@ export async function POST(request: NextRequest) {
     const station = await prisma.kitchenStation.create({
       data: { name, sortOrder },
     })
+    emitAdminKitchenStationsInvalidations(getIO())
     return NextResponse.json({ kitchenStation: station })
   } catch (error: unknown) {
     console.error("[POST /api/admin/kitchen-stations]", error)

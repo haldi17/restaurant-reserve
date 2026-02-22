@@ -11,7 +11,7 @@
 - ✅ احراز هویت با SMS و OTP
 - ✅ پنل مدیریت برای ادمین
 - ✅ پنل کارکنان با به‌روزرسانی Real-time
-- ✅ باشگاه مشتریان با گزارش‌گیری و نظرسنجی
+- ✅ مدیریت مشتریان با گزارش‌گیری و نظرسنجی (همه مشتریان به‌صورت client)
 - ✅ طراحی زیبا و Responsive با پشتیبانی RTL و فارسی
 - ✅ تقویم شمسی (جلالی)
 
@@ -93,7 +93,8 @@ npm run dev
   /(client)            # صفحات کاربری
   /admin               # پنل مدیریت
   /staff               # پنل کارکنان
-  /customer-club       # باشگاه مشتریان
+  /client              # Client entry (redirects: admin → /admin/clients, others → /)
+  /customer-club       # Redirects to /client (legacy)
   /api                 # API Routes
 /components
   /ui                  # کامپوننت‌های UI
@@ -113,8 +114,7 @@ npm run dev
 
 - **Admin**: دسترسی کامل به پنل مدیریت
 - **Staff**: مشاهده رزروها و به‌روزرسانی Real-time
-- **Client**: رزرو میز و مشاهده تاریخچه
-- **Customer Club**: دسترسی به گزارش‌ها و ارسال نظر
+- **Client**: رزرو میز، مشاهده تاریخچه، گزارش و نظر (همه مشتریان با نقش client)
 
 ## API Endpoints
 

@@ -127,7 +127,7 @@ export default function AdminClientsPage() {
     <div className="space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="h1-persian text-gradient-bronze mb-2">باشگاه مشتریان</h1>
+          <h1 className="h1-persian text-gradient-bronze mb-2">مشتریان</h1>
           <p className="body-large text-slate-400">فیلتر و مدیریت مشتریان، ارسال پیامک و کد تخفیف</p>
         </div>
         <div className="flex gap-2">

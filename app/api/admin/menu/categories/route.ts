@@ -3,6 +3,8 @@ import { getAuthToken } from "@/lib/auth/middleware"
 import { verifyToken } from "@/lib/auth/jwt"
 import { prisma } from "@/lib/db/prisma"
 import { z } from "zod"
+import { getIO } from "@/lib/websocket/server"
+import { emitAdminMenuInvalidations } from "@/lib/websocket/invalidation"
 
 const createCategorySchema = z.object({
   name: z.string().min(1, "نام الزامی است"),
@@ -61,6 +63,7 @@ export async function POST(request: NextRequest) {
         isActive: data.isActive ?? true,
       },
     })
+    emitAdminMenuInvalidations(getIO())
     return NextResponse.json({ category })
   } catch (error: any) {
     console.error("[POST /api/admin/menu/categories]", error)

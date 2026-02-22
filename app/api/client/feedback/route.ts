@@ -9,6 +9,7 @@ const feedbackSchema = z.object({
   rating: z.number().min(1).max(5),
 })
 
+/** POST feedback and rating for the current client (stored in CustomerClub for the user). */
 export async function POST(request: NextRequest) {
   try {
     const token = getAuthToken(request)

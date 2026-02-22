@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server"
 import { getAuthToken } from "@/lib/auth/middleware"
 import { verifyToken } from "@/lib/auth/jwt"
 import { prisma } from "@/lib/db/prisma"
+import { getIO } from "@/lib/websocket/server"
+import { emitAdminTablesInvalidations } from "@/lib/websocket/invalidation"
 
 // PATCH /api/tables/[id] - Update table
 export async function PATCH(
@@ -115,6 +117,7 @@ export async function PATCH(
         where: { id },
         data: updateData,
       })
+      emitAdminTablesInvalidations(getIO())
       return NextResponse.json({ table: updatedTable })
     } catch (prismaError: any) {
       // Check if it's a schema mismatch error
@@ -213,6 +216,7 @@ export async function DELETE(
       where: { id },
     })
 
+    emitAdminTablesInvalidations(getIO())
     return NextResponse.json({ success: true })
   } catch (error: any) {
     console.error("Delete table error:", error)

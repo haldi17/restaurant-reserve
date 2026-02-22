@@ -51,11 +51,13 @@ export default function AdminPOSPage() {
     imageUrl?: string | null
     gender?: string | null
     passwordHash?: string | null
+    role?: string
   } | null>(null)
   const [editName, setEditName] = useState("")
   const [editPhone, setEditPhone] = useState("")
   const [editImageUrl, setEditImageUrl] = useState<string | null>(null)
   const [editGender, setEditGender] = useState<string>("none")
+  const [editRole, setEditRole] = useState<string>("pos")
   const [deleteStaff, setDeleteStaff] = useState<{ id: string; name: string | null; phone: string } | null>(null)
   const [passwordDialogOpen, setPasswordDialogOpen] = useState(false)
   const [passwordStaffId, setPasswordStaffId] = useState<string | null>(null)
@@ -67,6 +69,7 @@ export default function AdminPOSPage() {
   const [addName, setAddName] = useState("")
   const [addImageUrl, setAddImageUrl] = useState<string | null>(null)
   const [addGender, setAddGender] = useState<string>("none")
+  const [addRole, setAddRole] = useState<string>("pos")
   const [addPassword, setAddPassword] = useState("")
   const [addConfirmPassword, setAddConfirmPassword] = useState("")
 
@@ -94,7 +97,9 @@ export default function AdminPOSPage() {
     },
   })
 
-  const posStaff = (staffData || []).filter((s: any) => s.role === "staff")
+  // POS page shows only users with role "pos" (کارمند صندوق)
+  const posStaff = (staffData || []).filter((s: any) => s.role === "pos")
+  const allStaffWithRoleStaff = posStaff
   const filteredSectionsForFilter = filterLocationId
     ? sectionsData?.filter((sec: any) => sec.locationId === filterLocationId)
     : sectionsData
@@ -153,10 +158,11 @@ export default function AdminPOSPage() {
       imageUrl?: string | null
       gender?: string
       password?: string
+      role?: string
     }) => {
       const { data } = await axios.post("/api/admin/staff", {
         ...payload,
-        role: "staff",
+        role: payload.role || "staff",
       })
       return data.staff
     },
@@ -167,6 +173,7 @@ export default function AdminPOSPage() {
       setAddName("")
       setAddImageUrl(null)
       setAddGender("none")
+      setAddRole("pos")
       setAddPassword("")
       setAddConfirmPassword("")
       toast.success("کارمند صندوق اضافه شد")
@@ -188,14 +195,16 @@ export default function AdminPOSPage() {
       phone,
       imageUrl,
       gender,
+      role,
     }: {
       id: string
       name: string
       phone: string
       imageUrl?: string | null
       gender?: string | null
+      role?: string
     }) => {
-      await axios.patch(`/api/admin/staff/${id}`, { name, phone, imageUrl, gender })
+      await axios.patch(`/api/admin/staff/${id}`, { name, phone, imageUrl, gender, role })
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin", "staff"] })
@@ -365,11 +374,13 @@ export default function AdminPOSPage() {
       imageUrl: s.imageUrl,
       gender: s.gender,
       passwordHash: s.passwordHash,
+      role: s.role,
     })
     setEditName(s.name || "")
     setEditPhone(s.phone || "")
     setEditImageUrl(s.imageUrl || null)
     setEditGender(s.gender || "none")
+    setEditRole(s.role || "pos")
   }
 
   const handleSetPassword = () => {
@@ -405,6 +416,7 @@ export default function AdminPOSPage() {
       phone,
       imageUrl: editImageUrl,
       gender: editGender === "none" ? null : editGender || null,
+      role: editRole,
     })
   }
 
@@ -425,6 +437,7 @@ export default function AdminPOSPage() {
       imageUrl: addImageUrl || undefined,
       gender: addGender === "none" ? undefined : (addGender as string),
       password: addPassword || undefined,
+      role: addRole,
     })
   }
 
@@ -651,10 +664,12 @@ export default function AdminPOSPage() {
               name={editName}
               gender={editGender}
               imageUrl={editImageUrl}
+              role={editRole}
               onPhoneChange={setEditPhone}
               onNameChange={setEditName}
               onGenderChange={setEditGender}
               onImageUrlChange={setEditImageUrl}
+              onRoleChange={setEditRole}
               onImageUpload={uploadImage}
               isEditMode={true}
               showPasswordSection={true}
@@ -754,10 +769,12 @@ export default function AdminPOSPage() {
             name={addName}
             gender={addGender}
             imageUrl={addImageUrl}
+            role={addRole}
             onPhoneChange={setAddPhone}
             onNameChange={setAddName}
             onGenderChange={setAddGender}
             onImageUrlChange={setAddImageUrl}
+            onRoleChange={setAddRole}
             onImageUpload={uploadImage}
             isEditMode={false}
             showPasswordSection={true}
@@ -789,7 +806,7 @@ export default function AdminPOSPage() {
                   <SelectValue placeholder="انتخاب کارمند" />
                 </SelectTrigger>
                 <SelectContent>
-                  {posStaff.map((s: any) => (
+                  {allStaffWithRoleStaff.map((s: any) => (
                     <SelectItem key={s.id} value={s.id}>{s.name || s.phone}</SelectItem>
                   ))}
                 </SelectContent>
@@ -854,7 +871,7 @@ export default function AdminPOSPage() {
                   <SelectValue placeholder="انتخاب کارمند" />
                 </SelectTrigger>
                 <SelectContent>
-                  {posStaff.map((s: any) => (
+                  {allStaffWithRoleStaff.map((s: any) => (
                     <SelectItem key={s.id} value={s.id}>{s.name || s.phone}</SelectItem>
                   ))}
                 </SelectContent>

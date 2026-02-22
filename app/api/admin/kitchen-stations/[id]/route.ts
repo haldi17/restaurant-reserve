@@ -3,6 +3,8 @@ import { getAuthToken } from "@/lib/auth/middleware"
 import { verifyToken } from "@/lib/auth/jwt"
 import { prisma } from "@/lib/db/prisma"
 import { z } from "zod"
+import { getIO } from "@/lib/websocket/server"
+import { emitAdminKitchenStationsInvalidations } from "@/lib/websocket/invalidation"
 
 const updateSchema = z.object({
   name: z.string().min(1).optional(),
@@ -36,6 +38,7 @@ export async function PATCH(
         ...(data.sortOrder !== undefined && { sortOrder: data.sortOrder }),
       },
     })
+    emitAdminKitchenStationsInvalidations(getIO())
     return NextResponse.json({ kitchenStation: station })
   } catch (error: unknown) {
     if (error && typeof error === "object" && "code" in error && error.code === "P2025")
@@ -57,6 +60,7 @@ export async function DELETE(
 
     const { id } = await params
     await prisma.kitchenStation.delete({ where: { id } })
+    emitAdminKitchenStationsInvalidations(getIO())
     return NextResponse.json({ success: true })
   } catch (error: unknown) {
     if (error && typeof error === "object" && "code" in error && error.code === "P2025")

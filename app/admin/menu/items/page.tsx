@@ -388,9 +388,7 @@ export default function AdminMenuItemsPage() {
                 label="تصویر آیتم (اختیاری)"
                 value={itemForm.imageUrl || null}
                 onChange={(url) => setItemForm((f) => ({ ...f, imageUrl: url || "" }))}
-                aspectRatio="1"
-                recommendedWidth={400}
-                recommendedHeight={400}
+                usage="menu-item"
                 maxSizeMB={5}
                 onUpload={async (file) => {
                   const fd = new FormData()

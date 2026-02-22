@@ -3,6 +3,8 @@ import { getAuthToken } from "@/lib/auth/middleware"
 import { verifyToken } from "@/lib/auth/jwt"
 import { prisma } from "@/lib/db/prisma"
 import { z } from "zod"
+import { getIO } from "@/lib/websocket/server"
+import { emitAdminMenuInvalidations } from "@/lib/websocket/invalidation"
 
 const createItemSchema = z.object({
   categoryId: z.string().min(1, "دسته الزامی است"),
@@ -99,6 +101,7 @@ export async function POST(request: NextRequest) {
         variants: { orderBy: { sortOrder: "asc" } },
       },
     })
+    emitAdminMenuInvalidations(getIO())
     return NextResponse.json({ item })
   } catch (error: any) {
     console.error("[POST /api/admin/menu/items]", error)

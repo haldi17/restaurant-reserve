@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/db/prisma"
 import { getAuthToken } from "@/lib/auth/middleware"
 import { verifyToken } from "@/lib/auth/jwt"
+import { getIO } from "@/lib/websocket/server"
+import { emitAdminSettingsInvalidations } from "@/lib/websocket/invalidation"
 
 export async function GET(request: NextRequest) {
   try {
@@ -64,6 +66,7 @@ export async function PATCH(request: NextRequest) {
       updatedSettings[key] = setting.value
     }
 
+    emitAdminSettingsInvalidations(getIO())
     return NextResponse.json({ settings: updatedSettings })
   } catch (error: any) {
     console.error("Update settings error:", error)

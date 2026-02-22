@@ -107,6 +107,11 @@ export function initializeWebSocket(server: HTTPServer) {
       socket.join("kitchen")
     }
 
+    // POS role joins pos room for real-time tables/orders/checkout
+    if (socket.data.user.role === "pos") {
+      socket.join("pos")
+    }
+
     // Staff join section-specific rooms for their assigned sections
     if (socket.data.user.role === "staff") {
       try {

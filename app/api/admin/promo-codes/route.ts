@@ -3,6 +3,8 @@ import { getAuthToken } from "@/lib/auth/middleware"
 import { verifyToken } from "@/lib/auth/jwt"
 import { prisma } from "@/lib/db/prisma"
 import { z } from "zod"
+import { getIO } from "@/lib/websocket/server"
+import { emitAdminPromoCodesInvalidations } from "@/lib/websocket/invalidation"
 
 const createPromoSchema = z.object({
   code: z.string().min(1).max(64),
@@ -69,6 +71,7 @@ export async function POST(request: NextRequest) {
         isActive: data.isActive ?? true,
       },
     })
+    emitAdminPromoCodesInvalidations(getIO())
     return NextResponse.json({ promoCode: promo })
   } catch (error: any) {
     console.error("Promo code create error:", error)

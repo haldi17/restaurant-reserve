@@ -1,14 +1,28 @@
 "use client"
 
-import { useState, useMemo } from "react"
+import { useState, useMemo, useRef, useEffect } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import axios from "axios"
 import { useWebSocketQueryInvalidation } from "@/hooks/useWebSocketQueryInvalidation"
+import { useAuth } from "@/hooks/useAuth"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import toast from "react-hot-toast"
-import { Plus, Minus, Trash2, ShoppingCart } from "lucide-react"
+import { Receipt, Banknote, ShoppingCart, Plus, Minus, Trash2, LayoutGrid, CreditCard, Table2 } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { Label } from "@/components/ui/label"
+import { cn } from "@/lib/utils/cn"
+import Image from "next/image"
+
+const VENUE_NAME = "کاوو لانژ"
 
 type CartLine = {
   menuItemId: string
@@ -20,87 +34,311 @@ type CartLine = {
   menuItemName?: string
 }
 
+type BillOrder = {
+  id: string
+  createdAt: string
+  discountAmount: number
+  items: { menuItemName: string; variantSnapshot: { name?: string } | null; quantity: number; unitPrice: number; lineTotal: number }[]
+  orderSubtotal: number
+  orderTotal: number
+}
+
+type BillData = {
+  table: { id: string; name: string; section: string; location: string }
+  orders: BillOrder[]
+  subtotal: number
+  discountTotal: number
+  total: number
+}
+
 export default function POSPage() {
   const queryClient = useQueryClient()
+  const { user } = useAuth()
   useWebSocketQueryInvalidation()
 
+  const [mode, setMode] = useState<"payTable" | "newSale">("payTable")
+  const [locationId, setLocationId] = useState<string>("")
+  const [sectionId, setSectionId] = useState<string>("")
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null)
+  const [amountReceived, setAmountReceived] = useState<string>("")
+  const [paymentMethodId, setPaymentMethodId] = useState<string>("")
+  const [tipAmount, setTipAmount] = useState<string>("")
+  const [tipMethodId, setTipMethodId] = useState<string>("")
+  const receiptRef = useRef<HTMLDivElement>(null)
+
+  // New-sale state
   const [cart, setCart] = useState<CartLine[]>([])
   const [orderNotes, setOrderNotes] = useState("")
+  const [discountAmount, setDiscountAmount] = useState<string>("")
   const [customerPhone, setCustomerPhone] = useState("")
-  const [isPriority, setIsPriority] = useState(false)
+  const [activeCategoryId, setActiveCategoryId] = useState<string | null>(null)
+  const [menuSearch, setMenuSearch] = useState("")
 
-  const { data: tablesData, isLoading: isLoadingTables } = useQuery({
-    queryKey: ["pos", "tables"],
+  const isAdmin = user?.role === "admin"
+
+  const { data: paymentMethodsData } = useQuery({
+    queryKey: ["pos", "payment-methods"],
     queryFn: async () => {
-      const res = await axios.get("/api/pos/tables")
-      return res.data.tables ?? []
+      const res = await axios.get("/api/pos/payment-methods", { withCredentials: true })
+      return res.data.paymentMethods ?? []
     },
   })
+  const paymentMethods = paymentMethodsData ?? []
 
-  const { data: openOrdersData, isLoading: isLoadingOrders } = useQuery({
-    queryKey: ["pos", "tables", selectedTableId, "orders"],
-    queryFn: async () => {
-      if (!selectedTableId) return []
-      const res = await axios.get(`/api/pos/tables/${selectedTableId}/orders`)
-      return res.data.orders ?? []
-    },
-    enabled: !!selectedTableId,
-  })
-
-  const { data: menuData, isLoading: isLoadingMenu } = useQuery({
+  const { data: menuData } = useQuery({
     queryKey: ["public", "menu"],
     queryFn: async () => {
       const res = await axios.get("/api/menu")
       return res.data.categories ?? []
     },
+    enabled: mode === "newSale",
+  })
+  const categories = menuData ?? []
+
+  const tablesQueryKey = useMemo(
+    () => ["pos", "tables", ...(locationId ? [locationId] : []), ...(sectionId ? [sectionId] : [])],
+    [locationId, sectionId]
+  )
+
+  const { data: locationsData } = useQuery({
+    queryKey: ["locations"],
+    queryFn: async () => {
+      const res = await axios.get("/api/locations?active=1")
+      return res.data.locations ?? []
+    },
+    enabled: isAdmin,
   })
 
-  const sendOrderMutation = useMutation({
+  const { data: sectionsData } = useQuery({
+    queryKey: ["sections", locationId],
+    queryFn: async () => {
+      const res = await axios.get(`/api/sections?locationId=${locationId}`)
+      return res.data.sections ?? []
+    },
+    enabled: isAdmin && !!locationId,
+  })
+
+  const { data: tablesData, isLoading: isLoadingTables } = useQuery({
+    queryKey: tablesQueryKey,
+    queryFn: async () => {
+      const params = new URLSearchParams()
+      if (locationId) params.set("locationId", locationId)
+      if (sectionId) params.set("sectionId", sectionId)
+      const res = await axios.get(`/api/pos/tables?${params.toString()}`)
+      return res.data.tables ?? []
+    },
+  })
+
+  const { data: billData, isLoading: isLoadingBill } = useQuery({
+    queryKey: ["pos", "checkout", "tables", selectedTableId, "bill"],
+    queryFn: async () => {
+      const res = await axios.get(`/api/pos/checkout/tables/${selectedTableId}/bill`)
+      return res.data as BillData
+    },
+    enabled: !!selectedTableId,
+  })
+
+  const payMutation = useMutation({
     mutationFn: async () => {
-      const res = await axios.post(
-        "/api/orders",
-        {
-          tableId: selectedTableId,
-          customerPhone: customerPhone.trim() || null,
-          items: cart.map((line) => ({
-            menuItemId: line.menuItemId,
-            menuItemVariantId: line.menuItemVariantId ?? null,
-            variantSnapshot: line.variantSnapshot ?? null,
-            modifierSnapshot: null,
-            quantity: line.quantity,
-            unitPrice: line.unitPrice,
-            lineNote: line.lineNote ?? null,
-          })),
-          notes: orderNotes.trim() || null,
-          isPriority,
-        },
-        { withCredentials: true }
-      )
-      return res.data
+      if (!billData?.orders?.length) throw new Error("سفارشی برای پرداخت نیست")
+      const orderIds = billData.orders.map((o) => o.id)
+      const body: { orderIds: string[]; paymentMethod?: string; tipAmount?: number; tipMethod?: string } = { orderIds }
+      if (paymentMethodId) body.paymentMethod = paymentMethodId
+      const tipNum = parseFloat(tipAmount)
+      if (!Number.isNaN(tipNum) && tipNum > 0) {
+        body.tipAmount = tipNum
+        if (tipMethodId) body.tipMethod = tipMethodId
+      }
+      const res = await axios.post("/api/pos/checkout/pay", body, { withCredentials: true })
+      return res.data as { ok: boolean; paidCount: number; factorNumbers?: string[] }
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["pos", "tables"] })
-      queryClient.invalidateQueries({ queryKey: ["pos", "tables", selectedTableId!, "orders"] })
-      setCart([])
-      setOrderNotes("")
-      toast.success("سفارش به آشپزخانه ارسال شد")
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["pos"] })
+      const factorNumbers = data?.factorNumbers ?? []
+      if (billData && factorNumbers.length > 0) {
+        printFactor({
+          factorNumber: factorNumbers[0],
+          tableName: billData.table?.name ?? "",
+          tableSection: billData.table?.section,
+          tableLocation: billData.table?.location,
+          lines: billData.orders.flatMap((o) =>
+            o.items.map((line) => ({
+              name: line.menuItemName + (line.variantSnapshot?.name ? ` (${line.variantSnapshot.name})` : ""),
+              quantity: line.quantity,
+              unitPrice: line.unitPrice,
+              lineTotal: line.lineTotal,
+            }))
+          ),
+          subtotal: billData.subtotal,
+          discountTotal: billData.discountTotal,
+          total: billData.total,
+          paymentMethodLabel: paymentMethods.find((m: { id: string }) => m.id === paymentMethodId)?.name ?? "",
+          amountReceived: parseFloat(amountReceived) || 0,
+          change: totalNum > 0 ? Math.max(0, amountNum - totalNum) : 0,
+          tipAmount: parseFloat(tipAmount) || 0,
+          tipMethodLabel: paymentMethods.find((m: { id: string }) => m.id === tipMethodId)?.name ?? "",
+        })
+      }
+      setSelectedTableId(null)
+      setAmountReceived("")
+      setPaymentMethodId("")
+      setTipAmount("")
+      setTipMethodId("")
+      toast.success("پرداخت ثبت شد")
     },
-    onError: (e: any) => toast.error(e.response?.data?.error || "خطا در ارسال"),
+    onError: (e: any) => toast.error(e.response?.data?.error || "خطا در پرداخت"),
   })
 
   const tables = tablesData ?? []
-  const openOrders = openOrdersData ?? []
-  const categories = menuData ?? []
+  const locations = locationsData ?? []
+  const sections = sectionsData ?? []
+  const tablesWithUnpaid = tables.filter((t: any) => (t.unpaidOrderCount ?? 0) > 0)
+
+  const amountNum = parseFloat(amountReceived) || 0
+  const totalNum = billData?.total ?? 0
+  const change = totalNum > 0 ? Math.max(0, amountNum - totalNum) : 0
+
+  type FactorPrintData = {
+    factorNumber: string
+    tableName: string
+    tableSection?: string
+    tableLocation?: string
+    customerName?: string
+    customerPhone?: string
+    lines: { name: string; quantity: number; unitPrice: number; lineTotal: number }[]
+    subtotal: number
+    discountTotal: number
+    total: number
+    paymentMethodLabel: string
+    amountReceived: number
+    change: number
+    tipAmount?: number
+    tipMethodLabel?: string
+  }
+
+  const printFactor = (data: FactorPrintData) => {
+    const win = window.open("", "_blank")
+    if (!win) {
+      toast.error("پاپ‌آپ مسدود است؛ اجازهٔ چاپ را بدهید")
+      return
+    }
+    const dateStr = new Date().toLocaleDateString("fa-IR")
+    const timeStr = new Date().toLocaleTimeString("fa-IR", { hour: "2-digit", minute: "2-digit" })
+    const linesRows = data.lines
+      .map(
+        (l) =>
+          `<tr class="border-b border-slate-700/50"><td class="py-1 text-slate-300">${l.name} × ${l.quantity}</td><td class="py-1 text-left text-slate-400">${l.lineTotal.toLocaleString("fa-IR")}</td></tr>`
+      )
+      .join("")
+    const tipLine =
+      data.tipAmount && data.tipAmount > 0
+        ? `<p class="text-slate-400 text-sm">انعام: ${data.tipAmount.toLocaleString("fa-IR")} تومان${data.tipMethodLabel ? ` (${data.tipMethodLabel})` : ""}</p>`
+        : ""
+    const customerLine =
+      data.customerName || data.customerPhone
+        ? `<p class="text-slate-400 text-sm">مشتری: ${[data.customerName, data.customerPhone].filter(Boolean).join(" – ")}</p>`
+        : ""
+    win.document.write(`
+      <!DOCTYPE html><html dir="rtl"><head>
+        <meta charset="utf-8">
+        <title>فاکتور ${data.factorNumber}</title>
+        <style>
+          body { font-family: Shabnam, Vazirmatn, sans-serif; padding: 16px; max-width: 320px; margin: 0 auto; }
+          h1 { text-align: center; font-size: 18px; margin: 0 0 4px 0; }
+          h2 { text-align: center; font-size: 14px; color: #666; margin: 0 0 8px 0; }
+          .meta { text-align: center; color: #666; font-size: 12px; margin-bottom: 12px; }
+          table { width: 100%; border-collapse: collapse; }
+          th, td { padding: 4px 8px; text-align: right; border-bottom: 1px solid #eee; }
+          .total { font-weight: bold; margin-top: 8px; }
+          .footer { text-align: center; margin-top: 12px; font-size: 12px; color: #666; }
+        </style>
+      </head><body>
+        <h1>${VENUE_NAME}</h1>
+        <h2>فاکتور</h2>
+        <p class="meta">شماره فاکتور: ${data.factorNumber} | ${dateStr} – ${timeStr}</p>
+        <p class="text-slate-600 text-sm">میز: ${data.tableName}${data.tableSection || data.tableLocation ? ` | ${[data.tableSection, data.tableLocation].filter(Boolean).join(" – ")}` : ""}</p>
+        ${customerLine}
+        <table class="w-full text-sm"><tbody>${linesRows}</tbody></table>
+        ${data.discountTotal > 0 ? `<p class="text-slate-500 text-sm">تخفیف: ${data.discountTotal.toLocaleString("fa-IR")} تومان</p>` : ""}
+        <p class="total">جمع کل: ${data.total.toLocaleString("fa-IR")} تومان</p>
+        ${tipLine}
+        <p class="text-slate-600 text-sm">پرداخت: ${data.paymentMethodLabel || "—"} | دریافتی: ${data.amountReceived.toLocaleString("fa-IR")} | باقیمانده: ${data.change.toLocaleString("fa-IR")}</p>
+        <p class="footer">پرداخت شده</p>
+      </body></html>
+    `)
+    win.document.close()
+    win.focus()
+    setTimeout(() => {
+      win.print()
+      win.close()
+    }, 250)
+  }
+
+  const printReceipt = () => {
+    if (!receiptRef.current) return
+    const win = window.open("", "_blank")
+    if (!win) {
+      toast.error("پاپ‌آپ مسدود است؛ اجازهٔ چاپ را بدهید")
+      return
+    }
+    win.document.write(`
+      <!DOCTYPE html><html dir="rtl"><head>
+        <meta charset="utf-8">
+        <title>رسید - ${billData?.table?.name ?? ""}</title>
+        <style>
+          body { font-family: Shabnam, Vazirmatn, sans-serif; padding: 16px; max-width: 320px; margin: 0 auto; }
+          h2 { text-align: center; margin: 0 0 8px 0; }
+          .meta { text-align: center; color: #666; font-size: 12px; margin-bottom: 12px; }
+          table { width: 100%; border-collapse: collapse; }
+          th, td { padding: 4px 8px; text-align: right; border-bottom: 1px solid #eee; }
+          .total { font-weight: bold; margin-top: 8px; }
+          .line { font-size: 13px; }
+        </style>
+      </head><body>
+        ${receiptRef.current.innerHTML}
+      </body></html>
+    `)
+    win.document.close()
+    win.focus()
+    setTimeout(() => {
+      win.print()
+      win.close()
+    }, 250)
+  }
+
   const tablesBySection = useMemo(() => {
     const map: Record<string, typeof tables> = {}
     for (const t of tables) {
-      const sid = t.section?.id ?? "other"
+      const sid = (t as any).section?.id ?? "other"
       if (!map[sid]) map[sid] = []
       map[sid].push(t)
     }
     return map
   }, [tables])
+
+  const activeCategory = useMemo(() => {
+    if (!categories.length) return null
+    if (activeCategoryId) {
+      const found = categories.find((c: any) => c.id === activeCategoryId)
+      return found ?? categories[0]
+    }
+    return categories[0]
+  }, [categories, activeCategoryId])
+
+  const filteredMenuItems = useMemo(() => {
+    const items = activeCategory?.items ?? []
+    if (!menuSearch.trim()) return items
+    const q = menuSearch.trim().toLowerCase()
+    return items.filter(
+      (i: any) =>
+        i.name?.toLowerCase().includes(q) ||
+        (i.description && String(i.description).toLowerCase().includes(q))
+    )
+  }, [activeCategory, menuSearch])
+
+  useEffect(() => {
+    if (mode === "newSale" && categories.length > 0 && !activeCategoryId) setActiveCategoryId(categories[0].id)
+  }, [mode, categories, activeCategoryId])
 
   const addToCart = (item: any, variant?: any) => {
     const unitPrice = item.price + (variant?.priceModifier ?? 0)
@@ -123,7 +361,7 @@ export default function POSPage() {
     })
   }
 
-  const updateQty = (index: number, delta: number) => {
+  const updateCartQty = (index: number, delta: number) => {
     setCart((prev) => {
       const next = [...prev]
       const line = next[index]
@@ -133,176 +371,673 @@ export default function POSPage() {
     })
   }
 
-  const total = useMemo(() => cart.reduce((sum, l) => sum + l.unitPrice * l.quantity, 0), [cart])
-  const isLoading = isLoadingTables || isLoadingMenu
+  const newSaleTotal = useMemo(() => cart.reduce((sum, l) => sum + l.unitPrice * l.quantity, 0), [cart])
+  const discountNum = parseFloat(discountAmount) || 0
+  const newSaleTotalAfterDiscount = Math.max(0, newSaleTotal - discountNum)
 
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center min-h-[300px]">
-        <div className="text-slate-400">در حال بارگذاری...</div>
-      </div>
-    )
-  }
+  const createOrderAndPayMutation = useMutation({
+    mutationFn: async () => {
+      if (!selectedTableId || cart.length === 0) throw new Error("میز و آیتم لازم است")
+      const res = await axios.post(
+        "/api/orders",
+        {
+          tableId: selectedTableId,
+          customerPhone: customerPhone.trim() || null,
+          items: cart.map((line) => ({
+            menuItemId: line.menuItemId,
+            menuItemVariantId: line.menuItemVariantId ?? null,
+            variantSnapshot: line.variantSnapshot ?? null,
+            modifierSnapshot: null,
+            quantity: line.quantity,
+            unitPrice: line.unitPrice,
+            lineNote: line.lineNote ?? null,
+          })),
+          notes: orderNotes.trim() || null,
+          discountAmount: discountNum,
+          discountReason: discountNum > 0 ? "تخفیف" : null,
+        },
+        { withCredentials: true }
+      )
+      const orderId = (res.data as { orderId?: string }).orderId
+      if (!orderId) throw new Error("سفارش ایجاد نشد")
+      const payBody: { orderIds: string[]; paymentMethod?: string; tipAmount?: number; tipMethod?: string } = { orderIds: [orderId] }
+      if (paymentMethodId) payBody.paymentMethod = paymentMethodId
+      const tipNum = parseFloat(tipAmount)
+      if (!Number.isNaN(tipNum) && tipNum > 0) {
+        payBody.tipAmount = tipNum
+        if (tipMethodId) payBody.tipMethod = tipMethodId
+      }
+      const payRes = await axios.post("/api/pos/checkout/pay", payBody, { withCredentials: true })
+      return {
+        orderId,
+        factorNumbers: (payRes.data as { factorNumbers?: string[] }).factorNumbers ?? [],
+        tableName: tables.find((t: any) => t.id === selectedTableId)?.displayName ?? tables.find((t: any) => t.id === selectedTableId)?.name ?? "",
+        tableSection: (tables.find((t: any) => t.id === selectedTableId) as any)?.section?.name,
+        tableLocation: (tables.find((t: any) => t.id === selectedTableId) as any)?.section?.location?.name,
+      }
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["pos"] })
+      if (data.factorNumbers.length > 0) {
+        printFactor({
+          factorNumber: data.factorNumbers[0],
+          tableName: data.tableName,
+          tableSection: data.tableSection,
+          tableLocation: data.tableLocation,
+          lines: cart.map((l) => ({
+            name: (l.menuItemName ?? "") + (l.variantSnapshot ? ` (${l.variantSnapshot.name})` : ""),
+            quantity: l.quantity,
+            unitPrice: l.unitPrice,
+            lineTotal: l.unitPrice * l.quantity,
+          })),
+          subtotal: newSaleTotal,
+          discountTotal: discountNum,
+          total: newSaleTotalAfterDiscount,
+          paymentMethodLabel: paymentMethods.find((m: { id: string }) => m.id === paymentMethodId)?.name ?? "",
+          amountReceived: parseFloat(amountReceived) || newSaleTotalAfterDiscount,
+          change: Math.max(0, (parseFloat(amountReceived) || newSaleTotalAfterDiscount) - newSaleTotalAfterDiscount),
+          tipAmount: parseFloat(tipAmount) || 0,
+          tipMethodLabel: paymentMethods.find((m: { id: string }) => m.id === tipMethodId)?.name ?? "",
+        })
+      }
+      setCart([])
+      setOrderNotes("")
+      setDiscountAmount("")
+      setCustomerPhone("")
+      setAmountReceived("")
+      setPaymentMethodId("")
+      setTipAmount("")
+      setTipMethodId("")
+      setSelectedTableId(null)
+      toast.success("سفارش ثبت و پرداخت شد")
+    },
+    onError: (e: any) => toast.error(e.response?.data?.error || "خطا"),
+  })
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-100">صندوق</h1>
-        <p className="text-slate-400 mt-1">انتخاب میز و ثبت سفارش برای آشپزخانه</p>
+    <div className="min-h-[calc(100vh-4rem)] flex flex-col">
+      {/* Header: mode switcher + actions */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+        <div className="flex items-center gap-3">
+          <div
+            role="tablist"
+            className="inline-flex rounded-lg bg-slate-800/80 p-1 border border-slate-700/80"
+            aria-label="حالت صندوق"
+          >
+            <button
+              role="tab"
+              aria-selected={mode === "payTable"}
+              onClick={() => setMode("payTable")}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
+                mode === "payTable"
+                  ? "bg-slate-700 text-slate-100 shadow-sm"
+                  : "text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              <CreditCard className="w-4 h-4" />
+              پرداخت میز
+            </button>
+            <button
+              role="tab"
+              aria-selected={mode === "newSale"}
+              onClick={() => setMode("newSale")}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
+                mode === "newSale"
+                  ? "bg-slate-700 text-slate-100 shadow-sm"
+                  : "text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              <LayoutGrid className="w-4 h-4" />
+              فروش جدید
+            </button>
+          </div>
+        </div>
+        {isAdmin && (locations.length > 0 || sections.length > 0) && (
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={locationId}
+              onChange={(e) => { setLocationId(e.target.value); setSectionId("") }}
+              className="rounded-md border border-slate-600 bg-slate-800/60 text-slate-200 text-sm px-3 py-1.5 min-w-[120px]"
+            >
+              <option value="">همه مکان‌ها</option>
+              {locations.map((loc: any) => (
+                <option key={loc.id} value={loc.id}>{loc.name}</option>
+              ))}
+            </select>
+            <select
+              value={sectionId}
+              onChange={(e) => setSectionId(e.target.value)}
+              className="rounded-md border border-slate-600 bg-slate-800/60 text-slate-200 text-sm px-3 py-1.5 min-w-[100px]"
+            >
+              <option value="">همه سکشن‌ها</option>
+              {sections.map((sec: any) => (
+                <option key={sec.id} value={sec.id}>{sec.name}</option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-1 space-y-4">
-          <Card className="border-slate-700/50">
-            <CardHeader>
-              <CardTitle className="text-slate-100">میزها</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {Object.entries(tablesBySection).map(([sectionId, sectionTables]) => {
-                const section = sectionTables[0]?.section
-                return (
-                  <div key={sectionId}>
-                    <p className="text-slate-400 text-sm font-medium mb-2">{section?.name ?? "سکشن"}</p>
-                    <div className="flex flex-wrap gap-2">
-                      {sectionTables.map((t: any) => (
-                        <Button
-                          key={t.id}
-                          size="sm"
-                          variant={selectedTableId === t.id ? "default" : "outline"}
-                          className={t.status === "occupied" ? "border-amber-500/50 text-amber-200" : ""}
-                          onClick={() => setSelectedTableId(t.id)}
-                        >
-                          {t.displayName ?? t.name}
-                          {t.openOrderCount > 0 && ` (${t.openOrderCount})`}
-                        </Button>
-                      ))}
+      {/* Pay table mode */}
+      {mode === "payTable" && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1">
+          {/* Tables column */}
+          <div className="lg:col-span-4">
+            <p className="text-xs font-medium text-slate-500 uppercase tracking-wider mb-3">میزهای با صورتحساب</p>
+            {isLoadingTables ? (
+              <div className="rounded-xl border border-slate-700/60 bg-slate-800/40 p-8 text-center text-slate-500">در حال بارگذاری...</div>
+            ) : tablesWithUnpaid.length === 0 ? (
+              <div className="rounded-xl border border-slate-700/60 bg-slate-800/40 p-8 text-center text-slate-500 text-sm">میزی با سفارش پرداخت‌نشده نیست.</div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {tablesWithUnpaid.map((t: any) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setSelectedTableId(t.id)}
+                    className={`rounded-xl border p-4 text-right transition-all ${
+                      selectedTableId === t.id
+                        ? "border-bronze-500/80 bg-slate-800/80 shadow-lg shadow-bronze-500/5"
+                        : "border-slate-700/60 bg-slate-800/40 hover:border-slate-600 hover:bg-slate-800/60"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="font-semibold text-slate-100 truncate">{t.displayName ?? t.name}</span>
+                      {(t.unpaidOrderCount ?? 0) > 0 && (
+                        <Badge variant="secondary" className="bg-slate-700 text-slate-200 text-xs shrink-0">
+                          {t.unpaidOrderCount}
+                        </Badge>
+                      )}
                     </div>
+                    <p className="text-bronze-400 font-medium tabular-nums text-sm">
+                      {Number(t.unpaidTotal ?? 0).toLocaleString("fa-IR")} تومان
+                    </p>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Bill + payment column */}
+          <div className="lg:col-span-8">
+            {!selectedTableId ? (
+              <div className="rounded-xl border border-slate-700/60 bg-slate-800/40 border-dashed p-16 text-center">
+                <Receipt className="w-12 h-12 text-slate-600 mx-auto mb-3" />
+                <p className="text-slate-500">یک میز از لیست انتخاب کنید</p>
+              </div>
+            ) : (
+              <div className="space-y-6">
+                <Card className="border-slate-700/60 bg-slate-800/40 overflow-hidden">
+                  <div className="px-5 py-4 border-b border-slate-700/60 flex items-center justify-between">
+                    <h2 className="font-semibold text-slate-100 flex items-center gap-2">
+                      <Receipt className="w-5 h-5 text-slate-400" />
+                      صورتحساب
+                    </h2>
+                    {billData && (
+                      <span className="text-lg font-bold text-bronze-400 tabular-nums">
+                        {billData.total.toLocaleString("fa-IR")} تومان
+                      </span>
+                    )}
                   </div>
-                )
-              })}
-              {tables.length === 0 && <p className="text-slate-500 text-sm">میزی یافت نشد.</p>}
-            </CardContent>
-          </Card>
+                  <CardContent className="p-5">
+                    {isLoadingBill ? (
+                      <p className="text-slate-500 py-8 text-center">در حال بارگذاری...</p>
+                    ) : billData ? (
+                      <>
+                        <div ref={receiptRef} className="rounded-lg bg-slate-900/60 p-4 border border-slate-700/50 space-y-3 print:block" id="receipt-content">
+                          <div className="flex justify-between items-start">
+                            <div>
+                              <p className="font-medium text-slate-100">{billData.table?.name}</p>
+                              <p className="text-slate-500 text-sm">{billData.table?.location} – {billData.table?.section}</p>
+                            </div>
+                            <p className="text-slate-500 text-xs">{new Date().toLocaleDateString("fa-IR")} – {new Date().toLocaleTimeString("fa-IR", { hour: "2-digit", minute: "2-digit" })}</p>
+                          </div>
+                          <div className="border-t border-slate-700/50 pt-3">
+                            <table className="w-full text-sm">
+                              <tbody>
+                                {billData.orders.flatMap((o) =>
+                                  o.items.map((line, i) => (
+                                    <tr key={`${o.id}-${i}`} className="border-b border-slate-700/30">
+                                      <td className="py-2 text-slate-300">
+                                        {line.menuItemName}
+                                        {line.variantSnapshot?.name ? ` (${line.variantSnapshot.name})` : ""} × {line.quantity}
+                                      </td>
+                                      <td className="py-2 text-left text-slate-400 tabular-nums w-24">{line.lineTotal.toLocaleString("fa-IR")}</td>
+                                    </tr>
+                                  ))
+                                )}
+                              </tbody>
+                            </table>
+                          </div>
+                          {billData.discountTotal > 0 && (
+                            <p className="text-slate-400 text-sm">تخفیف: {billData.discountTotal.toLocaleString("fa-IR")} تومان</p>
+                          )}
+                          <p className="font-bold text-slate-100 pt-1">جمع کل: {billData.total.toLocaleString("fa-IR")} تومان</p>
+                        </div>
 
-          {selectedTableId && openOrders.length > 0 && (
-            <Card className="border-slate-700/50">
-              <CardHeader>
-                <CardTitle className="text-slate-100 text-base">سفارشات باز این میز</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <ul className="space-y-2">
-                  {openOrders.map((ord: any) => (
-                    <li key={ord.id} className="text-sm text-slate-300 border-b border-slate-700 pb-2">
-                      <span className="font-medium">{ord.status}</span> – {ord.items?.length ?? 0} قلم
-                    </li>
-                  ))}
-                </ul>
-              </CardContent>
-            </Card>
-          )}
+                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 mt-6">
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 block mb-1.5">روش پرداخت</label>
+                            <Select value={paymentMethodId} onValueChange={setPaymentMethodId}>
+                              <SelectTrigger className="bg-slate-900/80 border-slate-600 h-10">
+                                <SelectValue placeholder="انتخاب" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {paymentMethods.map((m: { id: string; name: string }) => (
+                                  <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 block mb-1.5">انعام (مبلغ)</label>
+                            <Input
+                              type="text"
+                              inputMode="numeric"
+                              placeholder="0"
+                              value={tipAmount}
+                              onChange={(e) => setTipAmount(e.target.value.replace(/[^0-9.]/g, ""))}
+                              className="bg-slate-900/80 border-slate-600 h-10"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 block mb-1.5">روش انعام</label>
+                            <Select value={tipMethodId} onValueChange={setTipMethodId}>
+                              <SelectTrigger className="bg-slate-900/80 border-slate-600 h-10">
+                                <SelectValue placeholder="انتخاب" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {paymentMethods.map((m: { id: string; name: string }) => (
+                                  <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 block mb-1.5">مبلغ دریافتی</label>
+                            <Input
+                              type="text"
+                              inputMode="numeric"
+                              placeholder="0"
+                              value={amountReceived}
+                              onChange={(e) => setAmountReceived(e.target.value.replace(/[^0-9.]/g, ""))}
+                              className="bg-slate-900/80 border-slate-600 h-10"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 block mb-1.5">باقیمانده</label>
+                            <div className="h-10 rounded-md border border-slate-600 bg-slate-900/50 px-3 flex items-center text-slate-100 font-medium tabular-nums">
+                              {change.toLocaleString("fa-IR")} تومان
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap gap-3 mt-6 pt-4 border-t border-slate-700/60">
+                          <Button onClick={printReceipt} variant="outline" size="default" className="border-slate-600">
+                            چاپ رسید
+                          </Button>
+                          <Button
+                            onClick={() => payMutation.mutate()}
+                            disabled={payMutation.isPending}
+                            size="default"
+                            className="bg-bronze hover:bg-bronze/90 text-slate-900 font-semibold"
+                          >
+                            <Banknote className="w-4 h-4 ml-2" />
+                            ثبت پرداخت
+                          </Button>
+                        </div>
+                      </>
+                    ) : (
+                      <p className="text-slate-500 py-8 text-center">صورتحسابی یافت نشد.</p>
+                    )}
+                  </CardContent>
+                </Card>
+              </div>
+            )}
+          </div>
         </div>
+      )}
 
-        <div className="lg:col-span-2 space-y-4">
+      {/* New sale mode – premium order-entry style */}
+      {mode === "newSale" && (
+        <div className="flex flex-col flex-1 min-h-0">
+          {/* Table strip */}
+          <div className="shrink-0 rounded-xl border border-slate-700/50 bg-slate-800/40 p-4 mb-4">
+            <p className="text-slate-500 text-xs font-semibold uppercase tracking-wider mb-3">انتخاب میز</p>
+            {tables.length === 0 && !isLoadingTables ? (
+              <p className="text-slate-500 text-sm">میزی یافت نشد.</p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {Object.entries(tablesBySection).map(([secId, sectionTables]) => {
+                  const section = (sectionTables as any[])[0]?.section
+                  return (
+                    <div key={secId} className="flex flex-wrap items-center gap-2">
+                      <span className="text-slate-500 text-xs ml-1">{section?.name ?? ""}</span>
+                      {(sectionTables as any[]).map((t: any) => {
+                        const isSelected = selectedTableId === t.id
+                        return (
+                          <button
+                            key={t.id}
+                            type="button"
+                            onClick={() => setSelectedTableId(t.id)}
+                            className={cn(
+                              "rounded-lg px-3 py-1.5 text-sm font-medium transition-all border",
+                              isSelected
+                                ? "bg-bronze-500/25 border-bronze-500/50 text-bronze-200"
+                                : "bg-slate-700/50 border-slate-600/50 text-slate-300 hover:bg-slate-600/50 hover:text-slate-100"
+                            )}
+                          >
+                            {t.displayName ?? t.name}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+
           {!selectedTableId ? (
-            <Card className="border-slate-700/50">
-              <CardContent className="py-12 text-center text-slate-500">
-                یک میز انتخاب کنید.
-              </CardContent>
+            <Card variant="glass" className="flex-1 min-h-[280px] flex flex-col items-center justify-center border-slate-700/50">
+              <div className="flex flex-col items-center gap-5 text-center px-8">
+                <div className="flex h-24 w-24 items-center justify-center rounded-2xl bg-slate-700/50 border border-slate-600/50">
+                  <Table2 className="h-12 w-12 text-slate-500" />
+                </div>
+                <div>
+                  <p className="text-slate-200 font-semibold text-lg">یک میز انتخاب کنید</p>
+                  <p className="text-slate-500 text-sm mt-1">برای فروش جدید از بالا میز مورد نظر را انتخاب کنید.</p>
+                </div>
+              </div>
             </Card>
           ) : (
-            <>
-              <Card className="border-slate-700/50">
-                <CardHeader>
-                  <CardTitle className="text-slate-100">منو</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="max-h-64 overflow-y-auto space-y-4">
+            <div className="flex flex-col lg:flex-row gap-6 flex-1 min-h-0">
+              {/* Menu area – category tabs + search + item grid */}
+              <div className="flex-1 min-h-0 flex flex-col rounded-2xl border border-slate-700/50 bg-slate-800/30 overflow-hidden shadow-elevation-4">
+                <div className="shrink-0 border-b border-slate-700/50 bg-slate-800/50 p-3 space-y-3">
+                  <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-thin">
                     {categories.map((cat: any) => (
-                      <div key={cat.id}>
-                        <p className="text-slate-400 font-medium mb-2">{cat.name}</p>
-                        <div className="flex flex-wrap gap-2">
-                          {(cat.items ?? []).map((item: any) =>
-                            (!item.variants || item.variants.length === 0) ? (
-                              <Button
-                                key={item.id}
-                                size="sm"
-                                variant="outline"
-                                onClick={() => addToCart(item)}
-                              >
-                                {item.name} ({item.price?.toLocaleString("fa-IR")})
-                              </Button>
-                            ) : (
-                              item.variants.map((v: any) => (
-                                <Button
-                                  key={v.id}
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() => addToCart(item, v)}
-                                >
-                                  {item.name} – {v.name}
-                                </Button>
-                              ))
-                            )
-                          )}
-                        </div>
-                      </div>
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => setActiveCategoryId(cat.id)}
+                        className={cn(
+                          "shrink-0 rounded-xl px-5 py-2.5 text-sm font-semibold transition-all border-2",
+                          activeCategoryId === cat.id
+                            ? "bg-bronze-500/20 border-bronze-500/60 text-bronze-200 shadow-bronze-glow"
+                            : "border-slate-600/50 bg-slate-700/30 text-slate-400 hover:border-slate-500 hover:text-slate-200"
+                        )}
+                      >
+                        {cat.name}
+                      </button>
                     ))}
                   </div>
-                </CardContent>
-              </Card>
+                  <Input
+                    placeholder="جستجو در منو..."
+                    value={menuSearch}
+                    onChange={(e) => setMenuSearch(e.target.value)}
+                    className="bg-slate-700/50 border-slate-600 focus:border-bronze-500/50 rounded-xl max-w-xs"
+                  />
+                </div>
+                <div className="flex-1 overflow-y-auto p-4 md:p-5">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3 md:gap-4">
+                    {filteredMenuItems.map((item: any) =>
+                      (!item.variants || item.variants.length === 0) ? (
+                        <MenuItemCard
+                          key={item.id}
+                          name={item.name}
+                          description={item.description}
+                          price={item.price}
+                          imageUrl={item.imageUrl}
+                          onAdd={() => addToCart(item)}
+                        />
+                      ) : (
+                        item.variants.map((v: any) => (
+                          <MenuItemCard
+                            key={v.id}
+                            name={`${item.name} – ${v.name}`}
+                            description={item.description}
+                            price={item.price + (v.priceModifier ?? 0)}
+                            imageUrl={item.imageUrl}
+                            onAdd={() => addToCart(item, v)}
+                          />
+                        ))
+                      )
+                    )}
+                  </div>
+                  {filteredMenuItems.length === 0 && (
+                    <div className="flex flex-col items-center justify-center py-16 text-slate-500">
+                      <p className="font-medium">آیتمی یافت نشد</p>
+                      <p className="text-sm mt-1">عبارت جستجو را تغییر دهید.</p>
+                    </div>
+                  )}
+                </div>
+              </div>
 
-              <Card className="border-slate-700/50">
-                <CardHeader className="flex flex-row items-center justify-between">
-                  <CardTitle className="text-slate-100 flex items-center gap-2">
-                    <ShoppingCart className="w-5 h-5" /> سبد ({cart.reduce((s, l) => s + l.quantity, 0)} قلم)
-                  </CardTitle>
-                  <span className="text-bronze-400 font-bold">{total.toLocaleString("fa-IR")} تومان</span>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  <div className="max-h-40 overflow-y-auto space-y-1">
-                    {cart.map((line, i) => (
-                      <div key={i} className="flex items-center justify-between text-sm">
-                        <span className="text-slate-300">
-                          {line.menuItemName} {line.variantSnapshot && `(${line.variantSnapshot.name})`} × {line.quantity}
-                        </span>
-                        <div className="flex items-center gap-1">
-                          <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => updateQty(i, -1)}><Minus className="w-3 h-3" /></Button>
-                          <span>{line.quantity}</span>
-                          <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => updateQty(i, 1)}><Plus className="w-3 h-3" /></Button>
-                          <Button size="icon" variant="ghost" className="h-6 w-6 text-red-400" onClick={() => updateQty(i, -line.quantity)}><Trash2 className="w-3 h-3" /></Button>
-                        </div>
-                      </div>
-                    ))}
+              {/* Cart sidebar – premium style */}
+              <aside className="lg:w-[380px] xl:w-[420px] shrink-0 flex flex-col rounded-2xl border border-slate-700/50 bg-linear-to-b from-slate-800/90 to-slate-900/90 shadow-bronze-glow-lg overflow-hidden">
+                <div className="shrink-0 flex items-center justify-between px-5 py-4 border-b border-slate-700/50">
+                  <div className="flex items-center gap-2">
+                    <ShoppingCart className="h-5 w-5 text-bronze-400" />
+                    <span className="font-bold text-slate-100">سبد</span>
+                    <Badge variant="bronze" size="sm" style="solid">{cart.reduce((s, l) => s + l.quantity, 0)}</Badge>
                   </div>
-                  <Input
-                    placeholder="شماره مشتری (اختیاری)"
-                    value={customerPhone}
-                    onChange={(e) => setCustomerPhone(e.target.value)}
-                    className="bg-dark-900 border-slate-600"
-                  />
-                  <Input
-                    placeholder="یادداشت سفارش"
-                    value={orderNotes}
-                    onChange={(e) => setOrderNotes(e.target.value)}
-                    className="bg-dark-900 border-slate-600"
-                  />
-                  <label className="flex items-center gap-2 text-sm text-slate-400">
-                    <input type="checkbox" checked={isPriority} onChange={(e) => setIsPriority(e.target.checked)} />
-                    عجله (اولویت)
-                  </label>
+                  <span className="text-lg font-bold text-bronze-400 tabular-nums">
+                    {newSaleTotalAfterDiscount.toLocaleString("fa-IR")}
+                    <span className="text-slate-500 text-sm font-normal mr-1">تومان</span>
+                  </span>
+                </div>
+
+                <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
+                  {cart.map((line, i) => (
+                    <div
+                      key={i}
+                      className="flex items-center gap-3 rounded-xl bg-slate-800/60 border border-slate-600/40 p-3"
+                    >
+                      <span className="flex-1 min-w-0 text-sm text-slate-200 truncate">
+                        {line.menuItemName}
+                        {line.variantSnapshot && <span className="text-slate-500"> ({line.variantSnapshot.name})</span>}
+                        <span className="text-slate-500"> × {line.quantity}</span>
+                      </span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <Button type="button" size="icon" variant="ghost" className="h-8 w-8 rounded-lg" onClick={() => updateCartQty(i, -1)}>
+                          <Minus className="h-3.5 w-3.5" />
+                        </Button>
+                        <span className="w-8 text-center text-sm font-semibold text-slate-200">{line.quantity}</span>
+                        <Button type="button" size="icon" variant="ghost" className="h-8 w-8 rounded-lg" onClick={() => updateCartQty(i, 1)}>
+                          <Plus className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          className="h-8 w-8 rounded-lg text-red-400 hover:text-red-300 hover:bg-red-500/10"
+                          onClick={() => updateCartQty(i, -line.quantity)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                  {cart.length === 0 && (
+                    <div className="flex flex-col items-center justify-center py-12 text-slate-500">
+                      <ShoppingCart className="h-10 w-10 mb-2 opacity-50" />
+                      <p className="text-sm">سبد خالی است</p>
+                      <p className="text-xs mt-0.5">از منو آیتم انتخاب کنید</p>
+                    </div>
+                  )}
+                </div>
+
+                <div className="shrink-0 p-4 pt-0 space-y-4 border-t border-slate-700/50">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label className="text-slate-400 text-xs">شماره مشتری</Label>
+                      <Input
+                        placeholder="۰۹۱۲۳۴۵۶۷۸۹"
+                        value={customerPhone}
+                        onChange={(e) => setCustomerPhone(e.target.value)}
+                        className="bg-slate-700/50 border-slate-600 focus:border-bronze-500/50 rounded-xl h-10"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-slate-400 text-xs">یادداشت</Label>
+                      <Input
+                        placeholder="درخواست ویژه..."
+                        value={orderNotes}
+                        onChange={(e) => setOrderNotes(e.target.value)}
+                        className="bg-slate-700/50 border-slate-600 focus:border-bronze-500/50 rounded-xl h-10"
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-slate-400 text-xs">تخفیف (تومان)</Label>
+                    <Input
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="0"
+                      value={discountAmount}
+                      onChange={(e) => setDiscountAmount(e.target.value.replace(/[^0-9.]/g, ""))}
+                      className="bg-slate-700/50 border-slate-600 focus:border-bronze-500/50 rounded-xl h-10"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label className="text-slate-400 text-xs">روش پرداخت</Label>
+                      <Select value={paymentMethodId} onValueChange={setPaymentMethodId}>
+                        <SelectTrigger className="bg-slate-700/50 border-slate-600 h-10 rounded-xl"><SelectValue placeholder="انتخاب" /></SelectTrigger>
+                        <SelectContent>
+                          {paymentMethods.map((m: { id: string; name: string }) => (
+                            <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-slate-400 text-xs">انعام</Label>
+                      <Input
+                        type="text"
+                        inputMode="numeric"
+                        placeholder="0"
+                        value={tipAmount}
+                        onChange={(e) => setTipAmount(e.target.value.replace(/[^0-9.]/g, ""))}
+                        className="bg-slate-700/50 border-slate-600 h-10 rounded-xl"
+                      />
+                    </div>
+                    <div className="space-y-1.5 sm:col-span-2">
+                      <Label className="text-slate-400 text-xs">روش انعام</Label>
+                      <Select value={tipMethodId} onValueChange={setTipMethodId}>
+                        <SelectTrigger className="bg-slate-700/50 border-slate-600 h-10 rounded-xl"><SelectValue placeholder="انتخاب" /></SelectTrigger>
+                        <SelectContent>
+                          {paymentMethods.map((m: { id: string; name: string }) => (
+                            <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label className="text-slate-400 text-xs">مبلغ دریافتی</Label>
+                      <Input
+                        type="text"
+                        inputMode="numeric"
+                        placeholder={String(newSaleTotalAfterDiscount)}
+                        value={amountReceived}
+                        onChange={(e) => setAmountReceived(e.target.value.replace(/[^0-9.]/g, ""))}
+                        className="bg-slate-700/50 border-slate-600 h-10 rounded-xl"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-slate-400 text-xs">باقیمانده</Label>
+                      <div className="h-10 rounded-xl border border-slate-600 bg-slate-700/30 px-3 flex items-center text-slate-100 font-medium tabular-nums">
+                        {Math.max(0, (parseFloat(amountReceived) || 0) - newSaleTotalAfterDiscount).toLocaleString("fa-IR")} تومان
+                      </div>
+                    </div>
+                  </div>
                   <Button
-                    className="w-full"
-                    disabled={cart.length === 0 || sendOrderMutation.isPending}
-                    onClick={() => sendOrderMutation.mutate()}
+                    size="lg"
+                    className="w-full rounded-xl h-14 text-base font-bold shadow-bronze-premium bg-bronze hover:bg-bronze/90 text-slate-900"
+                    disabled={cart.length === 0 || createOrderAndPayMutation.isPending}
+                    onClick={() => createOrderAndPayMutation.mutate()}
                   >
-                    ارسال به آشپزخانه
+                    <Banknote className="w-4 h-4 ml-2" />
+                    {createOrderAndPayMutation.isPending ? "در حال ثبت..." : "ثبت سفارش و پرداخت"}
                   </Button>
-                </CardContent>
-              </Card>
-            </>
+                </div>
+              </aside>
+            </div>
           )}
         </div>
-      </div>
+      )}
     </div>
+  )
+}
+
+function MenuItemCard({
+  name,
+  description,
+  price,
+  imageUrl,
+  onAdd,
+}: {
+  name: string
+  description?: string | null
+  price: number
+  imageUrl?: string | null
+  onAdd: () => void
+}) {
+  const [pressed, setPressed] = useState(false)
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        setPressed(true)
+        onAdd()
+        setTimeout(() => setPressed(false), 150)
+      }}
+      onMouseDown={() => setPressed(true)}
+      onMouseLeave={() => setPressed(false)}
+      onMouseUp={() => setPressed(false)}
+      className={cn(
+        "group relative flex flex-col rounded-2xl border-2 overflow-hidden text-right transition-all duration-200",
+        "bg-slate-800/60 border-slate-600/50 hover:border-bronze-500/40 hover:bg-slate-700/50 hover:shadow-bronze-glow",
+        "active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-bronze-500/50",
+        pressed && "scale-[0.98] border-bronze-500/50"
+      )}
+    >
+      <div className="relative aspect-4/3 w-full bg-linear-to-br from-slate-700 to-slate-800 overflow-hidden">
+        {imageUrl ? (
+          <Image
+            src={imageUrl}
+            alt=""
+            fill
+            className="object-cover group-hover:scale-105 transition-transform duration-300"
+            sizes="(max-width: 768px) 50vw, 25vw"
+          />
+        ) : (
+          <div className="absolute inset-0 bg-linear-to-br from-bronze-500/10 via-slate-700 to-slate-800" />
+        )}
+        <div className="absolute inset-0 bg-linear-to-t from-black/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
+        <div className="absolute bottom-2 left-2 rounded-lg bg-black/50 px-2 py-1 backdrop-blur-sm">
+          <span className="text-bronze-300 text-sm font-bold tabular-nums">{price.toLocaleString("fa-IR")}</span>
+          <span className="text-slate-400 text-xs mr-1">تومان</span>
+        </div>
+        <div className="absolute top-2 right-2 flex h-9 w-9 items-center justify-center rounded-xl bg-bronze-500/90 text-white shadow-lg opacity-0 group-hover:opacity-100 transition-opacity group-active:opacity-100">
+          <Plus className="h-5 w-5" />
+        </div>
+      </div>
+      <div className="flex flex-col gap-0.5 p-3">
+        <span className="font-semibold text-slate-100 text-sm leading-tight line-clamp-2 group-hover:text-bronze-100">
+          {name}
+        </span>
+        {description && (
+          <span className="text-slate-500 text-xs line-clamp-2">{description}</span>
+        )}
+        <div className="flex items-center justify-between mt-1">
+          <span className="text-bronze-400/90 text-sm font-bold tabular-nums">{price.toLocaleString("fa-IR")}</span>
+          <span className="text-slate-500 text-xs">تومان</span>
+        </div>
+      </div>
+    </button>
   )
 }

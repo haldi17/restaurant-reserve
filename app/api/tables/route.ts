@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server"
 import { getAuthToken } from "@/lib/auth/middleware"
 import { verifyToken } from "@/lib/auth/jwt"
 import { prisma } from "@/lib/db/prisma"
+import { getIO } from "@/lib/websocket/server"
+import { emitAdminTablesInvalidations } from "@/lib/websocket/invalidation"
 
 // GET /api/tables?sectionId=xxx
 export async function GET(request: NextRequest) {
@@ -165,6 +167,7 @@ export async function POST(request: NextRequest) {
         tables.push(table)
       }
 
+      emitAdminTablesInvalidations(getIO())
       return NextResponse.json({ tables, count: tables.length })
     }
 
@@ -196,6 +199,7 @@ export async function POST(request: NextRequest) {
       },
     })
 
+    emitAdminTablesInvalidations(getIO())
     return NextResponse.json({ table })
   } catch (error: any) {
     console.error("Create table error:", error)

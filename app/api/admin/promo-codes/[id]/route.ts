@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server"
 import { getAuthToken } from "@/lib/auth/middleware"
 import { verifyToken } from "@/lib/auth/jwt"
 import { prisma } from "@/lib/db/prisma"
+import { getIO } from "@/lib/websocket/server"
+import { emitAdminPromoCodesInvalidations } from "@/lib/websocket/invalidation"
 
 type Params = Promise<{ id: string }>
 
@@ -24,6 +26,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Params }
       where: { id },
       data: updateData,
     })
+    emitAdminPromoCodesInvalidations(getIO())
     return NextResponse.json({ promoCode: promo })
   } catch (error: any) {
     console.error("Promo code update error:", error)
@@ -40,6 +43,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Params 
 
     const { id } = await params
     await prisma.promoCode.delete({ where: { id } })
+    emitAdminPromoCodesInvalidations(getIO())
     return NextResponse.json({ success: true })
   } catch (error: any) {
     console.error("Promo code delete error:", error)

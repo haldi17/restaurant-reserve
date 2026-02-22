@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server"
-import { requireAuth, getAuthToken } from "@/lib/auth/middleware"
+import { getAuthToken } from "@/lib/auth/middleware"
 import { verifyToken } from "@/lib/auth/jwt"
 import { prisma } from "@/lib/db/prisma"
-import { initiatePayment } from "@/lib/payment/band-saman"
+import { getGateway } from "@/lib/payment/registry"
+import { PaymentFeature } from "@prisma/client"
 
 export async function POST(request: NextRequest) {
   try {
@@ -17,7 +18,7 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json()
-    const { paymentId } = body
+    const { paymentId, paymentMethodId } = body
 
     if (!paymentId) {
       return NextResponse.json(
@@ -26,7 +27,6 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Get payment record
     const payment = await prisma.payment.findUnique({
       where: { id: paymentId },
       include: {
@@ -45,12 +45,10 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Verify user owns this payment
     if (payment.reservation.userId !== payload.userId) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 })
     }
 
-    // Check if already paid
     if (payment.status === "paid") {
       return NextResponse.json(
         { error: "این پرداخت قبلاً انجام شده است" },
@@ -58,14 +56,78 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Generate order ID
-    const orderId = `RES-${payment.reservationId}-${Date.now()}`
+    let gatewaySlug: string
+    let methodId: string | null = null
 
-    // Initiate payment
-    const paymentResult = await initiatePayment(
+    if (paymentMethodId) {
+      const method = await prisma.paymentMethod.findFirst({
+        where: {
+          id: paymentMethodId,
+          isActive: true,
+          features: {
+            some: { feature: PaymentFeature.reservation, isActive: true },
+          },
+        },
+        include: { paymentGateway: true },
+      })
+      if (!method) {
+        return NextResponse.json(
+          { error: "روش پرداخت انتخاب‌شده برای رزرو فعال نیست" },
+          { status: 400 }
+        )
+      }
+      if (method.type === "online") {
+        if (!method.paymentGateway?.isActive) {
+          return NextResponse.json(
+            { error: "درگاه پرداخت این روش فعال نیست" },
+            { status: 400 }
+          )
+        }
+        gatewaySlug = method.paymentGateway.slug
+        methodId = method.id
+      } else {
+        return NextResponse.json(
+          { error: "برای پرداخت رزرو فقط روش آنلاین قابل استفاده است" },
+          { status: 400 }
+        )
+      }
+    } else {
+      const defaultOnline = await prisma.paymentMethod.findFirst({
+        where: {
+          type: "online",
+          isActive: true,
+          paymentGateway: { isActive: true },
+          features: {
+            some: { feature: PaymentFeature.reservation, isActive: true },
+          },
+        },
+        include: { paymentGateway: true },
+      })
+      if (!defaultOnline?.paymentGateway) {
+        return NextResponse.json(
+          { error: "هیچ درگاه آنلاین فعالی برای رزرو تعریف نشده" },
+          { status: 400 }
+        )
+      }
+      gatewaySlug = defaultOnline.paymentGateway.slug
+      methodId = defaultOnline.id
+    }
+
+    const adapter = getGateway(gatewaySlug)
+    if (!adapter) {
+      return NextResponse.json(
+        { error: "درگاه پرداخت در دسترس نیست" },
+        { status: 500 }
+      )
+    }
+
+    const orderId = `RES-${payment.reservationId}-${Date.now()}`
+    const callbackUrl = `${process.env.NEXTAUTH_URL || "http://localhost:3000"}/api/payments/callback`
+
+    const paymentResult = await adapter.initiate(
       payment.amount,
       orderId,
-      `${process.env.NEXTAUTH_URL || "http://localhost:3000"}/api/payments/callback`
+      callbackUrl
     )
 
     if (!paymentResult.success || !paymentResult.token) {
@@ -75,12 +137,13 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Update payment with token
     await prisma.payment.update({
       where: { id: paymentId },
       data: {
         transactionId: paymentResult.token,
         gatewayResponse: paymentResult as any,
+        paymentMethodId: methodId,
+        gatewaySlug,
       },
     })
 

@@ -3,6 +3,8 @@ import { getAuthToken } from "@/lib/auth/middleware"
 import { verifyToken } from "@/lib/auth/jwt"
 import { prisma } from "@/lib/db/prisma"
 import { z } from "zod"
+import { getIO } from "@/lib/websocket/server"
+import { emitAdminMenuInvalidations } from "@/lib/websocket/invalidation"
 
 const updateItemSchema = z.object({
   categoryId: z.string().optional(),
@@ -86,6 +88,7 @@ export async function PATCH(
         variants: { orderBy: { sortOrder: "asc" } },
       },
     })
+    emitAdminMenuInvalidations(getIO())
     return NextResponse.json({ item })
   } catch (error: any) {
     if (error?.code === "P2025") return NextResponse.json({ error: "آیتم یافت نشد" }, { status: 404 })
@@ -106,6 +109,7 @@ export async function DELETE(
 
     const { id } = await params
     await prisma.menuItem.delete({ where: { id } })
+    emitAdminMenuInvalidations(getIO())
     return NextResponse.json({ success: true })
   } catch (error: any) {
     if (error?.code === "P2025") return NextResponse.json({ error: "آیتم یافت نشد" }, { status: 404 })

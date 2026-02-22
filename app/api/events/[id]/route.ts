@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server"
 import { prisma } from "@/lib/db/prisma"
+import { getIO } from "@/lib/websocket/server"
+import { emitAdminEventsInvalidations } from "@/lib/websocket/invalidation"
 
 export async function PATCH(
   request: Request,
@@ -37,6 +39,7 @@ export async function PATCH(
     data: updateData,
   })
 
+  emitAdminEventsInvalidations(getIO())
   return NextResponse.json({ event: updated })
 }
 
@@ -47,5 +50,6 @@ export async function DELETE(
   const { id } = await params
 
   await prisma.event.delete({ where: { id } })
+  emitAdminEventsInvalidations(getIO())
   return NextResponse.json({ ok: true })
 }

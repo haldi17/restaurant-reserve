@@ -3,6 +3,8 @@ import { getAuthToken } from "@/lib/auth/middleware"
 import { verifyToken } from "@/lib/auth/jwt"
 import { prisma } from "@/lib/db/prisma"
 import { z } from "zod"
+import { getIO } from "@/lib/websocket/server"
+import { emitAdminPricingInvalidations } from "@/lib/websocket/invalidation"
 
 const createPricingRuleSchema = z.object({
   sectionId: z.string().min(1),
@@ -132,6 +134,7 @@ export async function POST(request: NextRequest) {
       },
     })
 
+    emitAdminPricingInvalidations(getIO())
     return NextResponse.json({ rule })
   } catch (error: any) {
     console.error("Create pricing rule error:", error)

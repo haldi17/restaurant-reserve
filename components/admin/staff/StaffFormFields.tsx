@@ -13,20 +13,29 @@ import { Button } from "@/components/ui/button"
 import { ImageUpload } from "@/components/ui/image-upload"
 import { MapPin } from "lucide-react"
 
+/** Only the three roles admin can assign; "pos" is stored as "staff" in the backend. */
+const ROLE_OPTIONS: { value: string; label: string }[] = [
+  { value: "staff", label: "کارمند سالن (Staff)" },
+  { value: "pos", label: "کارمند صندوق (POS)" },
+  { value: "kitchen", label: "آشپزخانه (Kitchen)" },
+]
+
 interface StaffFormFieldsProps {
   // Form values
   phone: string
   name: string
   gender: string
   imageUrl: string | null
-  
+  role?: string
+
   // Form handlers
   onPhoneChange: (value: string) => void
   onNameChange: (value: string) => void
   onGenderChange: (value: string) => void
   onImageUrlChange: (value: string | null) => void
   onImageUpload: (file: File) => Promise<string>
-  
+  onRoleChange?: (value: string) => void
+
   // Password fields (for both create and edit)
   showPasswordSection?: boolean
   hasPassword?: boolean
@@ -37,7 +46,7 @@ interface StaffFormFieldsProps {
   onPasswordClick?: () => void
   onDeletePassword?: () => void
   isDeletingPassword?: boolean
-  
+
   // Edit mode specific
   isEditMode?: boolean
   onAssignSectionsClick?: () => void
@@ -48,11 +57,13 @@ export function StaffFormFields({
   name,
   gender,
   imageUrl,
+  role = "staff",
   onPhoneChange,
   onNameChange,
   onGenderChange,
   onImageUrlChange,
   onImageUpload,
+  onRoleChange,
   showPasswordSection = false,
   hasPassword = false,
   password = "",
@@ -68,6 +79,21 @@ export function StaffFormFields({
 
   return (
     <div className="space-y-4">
+      {onRoleChange && (
+        <div>
+          <Label className="text-slate-300">نقش (Role)</Label>
+          <Select value={role} onValueChange={onRoleChange}>
+            <SelectTrigger className="mt-2">
+              <SelectValue placeholder="انتخاب نقش" />
+            </SelectTrigger>
+            <SelectContent>
+              {ROLE_OPTIONS.map((opt) => (
+                <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
       <div>
         <Label htmlFor="staff-phone">شماره موبایل *</Label>
         <Input
@@ -111,8 +137,7 @@ export function StaffFormFields({
           value={imageUrl}
           onChange={onImageUrlChange}
           onUpload={onImageUpload}
-          aspectRatio="1"
-          recommendedSize="400x400"
+          usage="staff"
           className="mt-2"
         />
       </div>

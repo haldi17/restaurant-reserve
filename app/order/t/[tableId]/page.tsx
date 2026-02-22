@@ -33,25 +33,38 @@ export default function TableOrderPage() {
   const [activeCategoryId, setActiveCategoryId] = useState<string | null>(null)
   const [isNavCompact, setIsNavCompact] = useState(false)
   const [indicatorStyle, setIndicatorStyle] = useState<{ left: number; top: number; width: number; height: number } | null>(null)
+  const [indicatorVisible, setIndicatorVisible] = useState(true)
   const sectionRefs = useRef<Record<string, HTMLDivElement | null>>({})
   const categoryNavScrollRef = useRef<HTMLDivElement | null>(null)
   const isNavCompactRef = useRef(false)
+  const navTransitionInProgressRef = useRef(false)
+  const activeCategoryIdRef = useRef(activeCategoryId)
+  const userClickedCategoryRef = useRef<string | null>(null)
+  const scrollSpyUnpinTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const SCROLL_DOWN_THRESHOLD = 140
   const SCROLL_UP_THRESHOLD = 70
+  const NAV_TRANSITION_MS = 420
+  const SCROLL_SPY_UNPIN_AFTER_MS = 2500
+
+  activeCategoryIdRef.current = activeCategoryId
 
   const updateCategoryIndicator = () => {
+    const currentId = activeCategoryIdRef.current
     const scrollEl = categoryNavScrollRef.current
-    if (!scrollEl || !activeCategoryId) {
-      setIndicatorStyle(null)
+    if (!scrollEl || !currentId) {
+      if (!currentId) setIndicatorStyle(null)
       return
     }
-    const btn = scrollEl.querySelector(`[data-category-nav-id="${activeCategoryId}"]`) as HTMLElement | null
+    const btn = scrollEl.querySelector(`[data-category-nav-id="${currentId}"]`) as HTMLElement | null
     if (!btn) return
+    const w = btn.offsetWidth
+    const h = btn.offsetHeight
+    if (w < 2 || h < 2) return
     setIndicatorStyle({
       left: btn.offsetLeft,
       top: btn.offsetTop,
-      width: btn.offsetWidth,
-      height: btn.offsetHeight,
+      width: w,
+      height: h,
     })
   }
 
@@ -118,7 +131,7 @@ export default function TableOrderPage() {
   const cartCount = useMemo(() => cart.reduce((s, l) => s + l.quantity, 0), [cart])
   const isLoading = (!!tableId && isLoadingTable) || isLoadingMenu
 
-  // Scroll-spy + compact nav: active category and shrink nav when scrolled
+  // Scroll-spy + compact nav: active category and shrink nav when scrolled (disabled while user clicked a category until we arrive or timeout)
   useEffect(() => {
     if (categories.length === 0) return
     const navBottom = 200
@@ -135,6 +148,18 @@ export default function TableOrderPage() {
         } else if (compact && y < SCROLL_UP_THRESHOLD) {
           isNavCompactRef.current = false
           setIsNavCompact(false)
+        }
+        const pinned = userClickedCategoryRef.current
+        if (pinned) {
+          setActiveCategoryId(pinned)
+          const targetEl = document.getElementById(`cat-${pinned}`)
+          if (targetEl) {
+            const top = targetEl.getBoundingClientRect().top
+            if (top <= navBottom + 80 && top >= 0) {
+              userClickedCategoryRef.current = null
+            }
+          }
+          return
         }
         let activeId: string | null = null
         let bestTop = -Infinity
@@ -188,24 +213,61 @@ export default function TableOrderPage() {
     if (btn) btn.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" })
   }, [activeCategoryId])
 
-  // Sliding category indicator: position and update on scroll/compact change (after layout)
+  // Sliding category indicator: update after layout is stable. Skip delayed updates while nav is resizing.
   useEffect(() => {
-    const raf = requestAnimationFrame(() => {
-      updateCategoryIndicator()
-    })
+    if (!activeCategoryId) {
+      setIndicatorStyle(null)
+      return
+    }
+    if (navTransitionInProgressRef.current) return
     const scrollEl = categoryNavScrollRef.current
-    if (!scrollEl) return () => cancelAnimationFrame(raf)
+    if (!scrollEl) return
+
+    const runUpdate = () => {
+      if (!navTransitionInProgressRef.current) updateCategoryIndicator()
+    }
+    const t1 = setTimeout(runUpdate, 50)
+    const t2 = setTimeout(runUpdate, 360)
+    return () => {
+      clearTimeout(t1)
+      clearTimeout(t2)
+    }
+  }, [activeCategoryId])
+
+  // When nav compact/expand runs, hide indicator then show at correct position (single source of truth during resize)
+  const prevNavCompactRef = useRef<boolean | null>(null)
+  useEffect(() => {
+    if (prevNavCompactRef.current === null) {
+      prevNavCompactRef.current = isNavCompact
+      return
+    }
+    if (prevNavCompactRef.current === isNavCompact) return
+    prevNavCompactRef.current = isNavCompact
+    navTransitionInProgressRef.current = true
+    setIndicatorVisible(false)
+    const t = setTimeout(() => {
+      updateCategoryIndicator()
+      setIndicatorVisible(true)
+      navTransitionInProgressRef.current = false
+    }, NAV_TRANSITION_MS)
+    return () => clearTimeout(t)
+  }, [isNavCompact])
+
+  // Keep indicator aligned when user scrolls the category strip
+  useEffect(() => {
+    const scrollEl = categoryNavScrollRef.current
+    if (!scrollEl) return
     const onScroll = () => updateCategoryIndicator()
     scrollEl.addEventListener("scroll", onScroll)
-    const t = setTimeout(updateCategoryIndicator, 450)
-    return () => {
-      cancelAnimationFrame(raf)
-      scrollEl.removeEventListener("scroll", onScroll)
-      clearTimeout(t)
-    }
-  }, [activeCategoryId, isNavCompact])
+    return () => scrollEl.removeEventListener("scroll", onScroll)
+  }, [activeCategoryId])
 
   const scrollToCategory = (catId: string) => {
+    if (scrollSpyUnpinTimeoutRef.current) {
+      clearTimeout(scrollSpyUnpinTimeoutRef.current)
+      scrollSpyUnpinTimeoutRef.current = null
+    }
+    userClickedCategoryRef.current = catId
     setActiveCategoryId(catId)
     const el = document.getElementById(`cat-${catId}`)
     if (el) {
@@ -213,6 +275,10 @@ export default function TableOrderPage() {
       const navHeight = 200
       window.scrollTo({ top: y - navHeight, behavior: "smooth" })
     }
+    scrollSpyUnpinTimeoutRef.current = setTimeout(() => {
+      userClickedCategoryRef.current = null
+      scrollSpyUnpinTimeoutRef.current = null
+    }, SCROLL_SPY_UNPIN_AFTER_MS)
   }
 
   const addToCart = (item: { id: string; name: string; price: number }, variant?: { id: string; name: string; priceModifier: number }, lineNote?: string) => {
@@ -269,7 +335,7 @@ export default function TableOrderPage() {
   if (isLoading) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-[#06090f] text-slate-200" data-client-menu="true">
-        <div className="w-8 h-8 rounded-full border-2 border-amber-500/30 border-t-amber-400 animate-spin" />
+        <div className="w-8 h-8 rounded-full border-2 border-bronze/30 border-t-bronze animate-spin" />
         <p className="mt-3 text-slate-500 text-sm">در حال بارگذاری منو...</p>
       </div>
     )
@@ -282,7 +348,7 @@ export default function TableOrderPage() {
         {table && (
           <header className="pt-4 pb-1">
             <div className="flex items-center gap-1.5 text-slate-500 text-xs tracking-wide">
-              <span className="w-0.5 h-3 rounded-full bg-amber-500/50" />
+              <span className="w-0.5 h-3 rounded-full bg-bronze/50" />
               میز {table.displayName ?? table.name}
               {table.sectionName && <span className="text-slate-600">– {table.sectionName}</span>}
             </div>
@@ -291,8 +357,8 @@ export default function TableOrderPage() {
 
         {step === "success" ? (
           <div className="mt-8 max-w-sm mx-auto text-center">
-            <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-amber-500/15 border border-amber-500/25 mb-4">
-              <Sparkles className="w-6 h-6 text-amber-400" />
+<div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-bronze/15 border border-bronze/25 mb-4">
+            <Sparkles className="w-6 h-6 text-bronze" />
             </div>
             <h2 className="text-base font-semibold text-slate-100 mb-1">سفارش شما ثبت شد</h2>
             <p className="text-slate-500 text-sm">می‌توانید از منو دوباره سفارش اضافه کنید یا منتظر سرو بمانید.</p>
@@ -314,7 +380,7 @@ export default function TableOrderPage() {
                 </Button>
                 <Button
                   size="sm"
-                  className="flex-1 h-9 bg-amber-600 hover:bg-amber-500 text-slate-900 font-medium text-xs shadow-md shadow-amber-500/15"
+                  className="menu-cta-btn flex-1 h-9 font-medium text-xs rounded-lg"
                   onClick={() => {
                     if (/^09\d{9}$/.test(phone)) createOrderMutation.mutate()
                     else toast.error("شماره موبایل معتبر وارد کنید")
@@ -343,7 +409,7 @@ export default function TableOrderPage() {
                 </Button>
                 <Button
                   size="sm"
-                  className="flex-1 h-9 bg-amber-600 hover:bg-amber-500 text-slate-900 font-medium text-xs shadow-md shadow-amber-500/15"
+                  className="menu-cta-btn flex-1 h-9 font-medium text-xs rounded-lg"
                   onClick={() => confirmOrderMutation.mutate()}
                   disabled={confirmOrderMutation.isPending || code.length < 4}
                 >
@@ -354,16 +420,16 @@ export default function TableOrderPage() {
           </div>
         ) : (
           <>
-            {/* Category nav – sticks to top, shrinks with animation when scrolled */}
+            {/* Category nav – sticks to top, above content on mobile (z-index) */}
             <nav
-              className="menu-category-nav -mx-3 px-3 py-3 sm:mx-0 sm:px-0 sm:mb-1 z-10"
+              className="menu-category-nav -mx-3 px-3 py-3 sm:mx-0 sm:px-0 sm:mb-1 z-30 relative"
               aria-label="دسته‌های منو"
               data-nav-compact={isNavCompact}
             >
               <div ref={categoryNavScrollRef} className="menu-category-scroll flex flex-nowrap gap-5 overflow-x-auto overflow-y-hidden px-2 py-4 min-h-0 w-full relative">
                 {indicatorStyle && (
                   <div
-                    className="menu-category-indicator"
+                    className={`menu-category-indicator ${!indicatorVisible ? "menu-category-indicator-hidden" : ""}`}
                     aria-hidden
                     style={{
                       left: indicatorStyle.left,
@@ -400,8 +466,8 @@ export default function TableOrderPage() {
               </div>
             </nav>
 
-            {/* Menu sections – extra top padding so first category clears sticky nav */}
-            <div className="space-y-10 pt-14">
+            {/* Menu sections – z-0 so category nav (z-30) stays on top on mobile */}
+            <div className="space-y-10 pt-14 relative z-0">
               {categories.map((cat: { id: string; name: string; items?: unknown[] }) => (
                 <section
                   key={cat.id}
@@ -411,56 +477,54 @@ export default function TableOrderPage() {
                   className="scroll-mt-[13rem]"
                 >
                   <div className="flex items-center gap-3 mb-6">
-                    <div className="h-px flex-1 bg-linear-to-l from-amber-500/30 to-transparent" />
+                    <div className="h-px flex-1 bg-linear-to-l from-bronze/30 to-transparent" />
                     <h2 className="menu-font-nastaliq text-sm font-semibold text-slate-200 tracking-wide">{cat.name}</h2>
-                    <div className="h-px flex-1 bg-linear-to-r from-amber-500/30 to-transparent" />
+                    <div className="h-px flex-1 bg-linear-to-r from-bronze/30 to-transparent" />
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 relative z-0">
                     {(cat.items ?? []).map((item: { id: string; name: string; description?: string | null; imageUrl?: string | null; price: number; badge?: string | null; variants?: { id: string; name: string; priceModifier: number }[] }) => (
                       <article
                         key={item.id}
-                        className="menu-item-card rounded-xl border border-slate-700/40 bg-slate-900/30 overflow-hidden shadow-md h-full flex flex-col"
+                        className="menu-item-card rounded-xl border border-slate-700/40 overflow-hidden shadow-md aspect-[3/4] min-h-[280px] relative bg-slate-800"
                       >
+                        {/* Image fills entire card */}
                         {item.imageUrl ? (
-                          <div className="menu-item-image-wrap aspect-4/3 relative shrink-0 bg-slate-800">
+                          <div className="menu-item-image-wrap absolute inset-0">
                             <img
                               src={item.imageUrl}
                               alt={item.name}
                               className="w-full h-full object-cover"
                             />
-                            {item.badge && (
-                              <span className="absolute top-2 right-2 z-10 px-2 py-0.5 rounded-md text-[10px] font-medium bg-amber-500/25 text-amber-200 border border-amber-500/40 backdrop-blur-sm">
-                                {item.badge}
-                              </span>
-                            )}
+                            <div className="menu-item-image-overlay absolute inset-0 pointer-events-none" aria-hidden />
                           </div>
                         ) : (
-                          item.badge && (
-                            <div className="pt-2 pr-2 shrink-0">
-                              <span className="inline-block px-2 py-0.5 rounded-md text-[10px] font-medium bg-amber-500/20 text-amber-200/90 border border-amber-500/30">
-                                {item.badge}
-                              </span>
-                            </div>
-                          )
+                          <div className="absolute inset-0 bg-slate-800/95" />
                         )}
-                        <div className="menu-item-content p-3 flex flex-col min-h-0 flex-1">
-                          <div className="menu-item-body flex justify-between items-start gap-2 min-h-0">
+                        {/* Badge top corner */}
+                        {item.badge && (
+                          <span className="absolute top-2 right-2 z-10 px-2 py-0.5 rounded-md text-[10px] font-medium bg-bronze/25 text-slate-100 border border-bronze/40 backdrop-blur-sm">
+                            {item.badge}
+                          </span>
+                        )}
+                        {/* Text and actions overlaid at bottom */}
+                        <div className="menu-item-content absolute bottom-0 left-0 right-0 p-3 pt-10 flex flex-col gap-2 z-[1]">
+                          <div className="flex justify-between items-start gap-2">
                             <div className="min-w-0 flex-1">
-                              <h3 className="menu-font-nastaliq font-medium text-slate-100 text-sm leading-snug line-clamp-2">{item.name}</h3>
+                              <h3 className="menu-font-nastaliq font-medium text-white text-sm leading-snug line-clamp-2 drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]">{item.name}</h3>
                               {item.description && (
-                                <p className="text-xs text-slate-500 mt-0.5 line-clamp-2 leading-relaxed">{item.description}</p>
+                                <p className="text-xs text-slate-200/90 mt-0.5 line-clamp-3 leading-relaxed drop-shadow-[0_1px_1px_rgba(0,0,0,0.6)]">{item.description}</p>
                               )}
                             </div>
-                            <span className="shrink-0 text-amber-400/90 font-medium text-sm tabular-nums" style={{ fontVariantNumeric: "tabular-nums" }}>
+                            <span className="shrink-0 text-bronze font-medium text-sm tabular-nums drop-shadow-[0_1px_2px_rgba(0,0,0,0.7)]" style={{ fontVariantNumeric: "tabular-nums" }}>
                               {item.price?.toLocaleString("fa-IR")}
-                              <span className="text-[10px] font-normal text-slate-500 mr-0.5">تومان</span>
+                              <span className="text-[10px] font-normal text-slate-300/90 mr-0.5">تومان</span>
                             </span>
                           </div>
-                          <div className="mt-3 flex flex-wrap gap-1.5 shrink-0">
+                          <div className="flex flex-wrap gap-1.5">
                             {(!item.variants || item.variants.length === 0) ? (
                               <Button
                                 size="sm"
-                                className="menu-add-btn h-8 rounded-lg border border-amber-500/35 bg-amber-500/10 text-amber-200/95 hover:bg-amber-500/20 text-xs font-medium px-2.5"
+                                className="menu-add-btn h-8 rounded-lg border border-bronze/35 bg-bronze/15 text-slate-100 hover:bg-bronze/25 text-xs font-medium px-2.5 shadow-lg shadow-black/20"
                                 onClick={() => addToCart(item)}
                               >
                                 افزودن به سبد
@@ -471,12 +535,12 @@ export default function TableOrderPage() {
                                   key={v.id}
                                   size="sm"
                                   variant="outline"
-                                  className="menu-add-btn h-8 rounded-lg border-slate-600/80 text-slate-400 hover:border-amber-500/35 hover:text-amber-200 hover:bg-amber-500/10 text-xs px-2.5"
+                                  className="menu-add-btn h-8 rounded-lg border-white/25 bg-black/20 text-slate-200 hover:border-bronze/35 hover:text-slate-100 hover:bg-bronze/15 text-xs px-2.5 backdrop-blur-sm"
                                   onClick={() => addToCart(item, v)}
                                 >
                                   {v.name}
                                   {v.priceModifier !== 0 && (
-                                    <span className="mr-0.5 text-[10px] opacity-85">
+                                    <span className="mr-0.5 text-[10px] opacity-90">
                                       ({v.priceModifier >= 0 ? "+" : ""}{v.priceModifier?.toLocaleString("fa-IR")})
                                     </span>
                                   )}
@@ -501,10 +565,10 @@ export default function TableOrderPage() {
           <div className="max-w-4xl mx-auto">
             <div className="flex items-center justify-between mb-2">
               <span className="flex items-center gap-1.5 text-slate-300 text-xs font-medium">
-                <ShoppingCart className="w-4 h-4 text-amber-400/80" />
+                <ShoppingCart className="w-4 h-4 text-bronze/80" />
                 {cartCount} قلم
               </span>
-              <span className="text-amber-400 font-semibold text-sm tabular-nums">{total.toLocaleString("fa-IR")} تومان</span>
+              <span className="text-bronze font-semibold text-sm tabular-nums">{total.toLocaleString("fa-IR")} تومان</span>
             </div>
             <div className="max-h-20 overflow-y-auto space-y-1 mb-2 scrollbar-thin">
               {cart.map((line, i) => (
@@ -536,7 +600,7 @@ export default function TableOrderPage() {
               className="mb-2 h-9 bg-slate-800/80 border-slate-600/80 text-slate-200 placeholder:text-slate-500 text-xs rounded-lg"
             />
             <Button
-              className="w-full rounded-lg h-10 bg-amber-600 hover:bg-amber-500 text-slate-900 font-semibold text-sm shadow-md shadow-amber-500/20"
+              className="menu-cta-btn w-full rounded-lg h-10 font-semibold text-sm"
               onClick={() => setStep("phone")}
             >
               تکمیل سفارش

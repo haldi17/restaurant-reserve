@@ -46,11 +46,13 @@ export default function AdminStaffPage() {
     imageUrl?: string | null
     gender?: string | null
     passwordHash?: string | null
+    role?: string
   } | null>(null)
   const [editName, setEditName] = useState("")
   const [editPhone, setEditPhone] = useState("")
   const [editImageUrl, setEditImageUrl] = useState<string | null>(null)
   const [editGender, setEditGender] = useState<string>("none")
+  const [editRole, setEditRole] = useState<string>("staff")
   const [deleteStaff, setDeleteStaff] = useState<{
     id: string
     name: string | null
@@ -68,7 +70,7 @@ export default function AdminStaffPage() {
   const [addGender, setAddGender] = useState<string>("none")
   const [addPassword, setAddPassword] = useState("")
   const [addConfirmPassword, setAddConfirmPassword] = useState("")
-  const [addRole, setAddRole] = useState<"staff" | "kitchen">("staff")
+  const [addRole, setAddRole] = useState<string>("staff")
 
   const { data: staffData, isLoading: isLoadingStaff } = useQuery({
     queryKey: ["admin", "staff"],
@@ -180,9 +182,12 @@ export default function AdminStaffPage() {
       imageUrl?: string | null
       gender?: string
       password?: string
-      role?: "staff" | "kitchen"
+      role?: string
     }) => {
-      const { data } = await axios.post("/api/admin/staff", payload)
+      const { data } = await axios.post("/api/admin/staff", {
+        ...payload,
+        role: payload.role || "staff",
+      })
       return data.staff
     },
     onSuccess: (data: any, variables) => {
@@ -194,9 +199,11 @@ export default function AdminStaffPage() {
       setAddImageUrl(null)
       setAddGender("none")
       setAddRole("staff")
+      setAddPassword("")
+      setAddConfirmPassword("")
       toast.success("کارمند اضافه شد")
-      // Open assign dialog only for staff (not kitchen)
-      if (newStaffId && variables.role !== "kitchen") {
+      // Open assign dialog for staff or pos (both can have section assignments)
+      if (newStaffId && (variables.role === "staff" || variables.role === "pos")) {
         setTimeout(() => {
           openAssignDialog(newStaffId)
         }, 300)
@@ -214,14 +221,16 @@ export default function AdminStaffPage() {
       phone,
       imageUrl,
       gender,
+      role,
     }: {
       id: string
       name: string
       phone: string
       imageUrl?: string | null
       gender?: string | null
+      role?: string
     }) => {
-      await axios.patch(`/api/admin/staff/${id}`, { name, phone, imageUrl, gender })
+      await axios.patch(`/api/admin/staff/${id}`, { name, phone, imageUrl, gender, role })
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin", "staff"] })
@@ -293,11 +302,13 @@ export default function AdminStaffPage() {
       imageUrl: s.imageUrl,
       gender: s.gender,
       passwordHash: s.passwordHash,
+      role: s.role,
     })
     setEditName(s.name || "")
     setEditPhone(s.phone || "")
     setEditImageUrl(s.imageUrl || null)
     setEditGender(s.gender || "none")
+    setEditRole(s.role || "staff")
   }
 
   const handleSetPassword = () => {
@@ -335,6 +346,7 @@ export default function AdminStaffPage() {
       phone: phone,
       imageUrl: editImageUrl,
       gender: editGender === "none" ? null : editGender || null,
+      role: editRole,
     })
   }
 
@@ -632,12 +644,18 @@ export default function AdminStaffPage() {
                           )}
                         </div>
                         <div>
-                          <p className="font-semibold text-slate-100">
-                            {s.name || "—"}
-                            {s.role === "kitchen" && (
-                              <Badge variant="secondary" className="mr-2 text-xs">آشپزخانه</Badge>
+                          <div className="font-semibold text-slate-100 flex flex-wrap items-center gap-2">
+                            <span>{s.name || "—"}</span>
+                            {s.role === "staff" && (
+                              <Badge variant="slate" style="subtle" className="text-xs">کارمند سالن (Staff)</Badge>
                             )}
-                          </p>
+                            {s.role === "pos" && (
+                              <Badge variant="blue" style="subtle" className="text-xs">صندوق (POS)</Badge>
+                            )}
+                            {s.role === "kitchen" && (
+                              <Badge variant="secondary" className="text-xs">آشپزخانه</Badge>
+                            )}
+                          </div>
                           <p className="text-sm text-slate-400">{s.phone}</p>
                           {s.gender && (
                             <p className="text-xs text-slate-500">
@@ -736,10 +754,12 @@ export default function AdminStaffPage() {
               name={editName}
               gender={editGender}
               imageUrl={editImageUrl}
+              role={editRole}
               onPhoneChange={setEditPhone}
               onNameChange={setEditName}
               onGenderChange={setEditGender}
               onImageUrlChange={setEditImageUrl}
+              onRoleChange={setEditRole}
               onImageUpload={uploadImage}
               isEditMode={true}
               showPasswordSection={true}
@@ -874,27 +894,17 @@ export default function AdminStaffPage() {
           <DialogHeader>
             <DialogTitle>افزودن کارمند</DialogTitle>
           </DialogHeader>
-          <div className="space-y-2">
-            <Label className="text-slate-300">نقش</Label>
-            <Select value={addRole} onValueChange={(v) => setAddRole(v as "staff" | "kitchen")}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="staff">کارمند سالن (POS، رزرو)</SelectItem>
-                <SelectItem value="kitchen">کارمند آشپزخانه</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
           <StaffFormFields
             phone={addPhone}
             name={addName}
             gender={addGender}
             imageUrl={addImageUrl}
+            role={addRole}
             onPhoneChange={setAddPhone}
             onNameChange={setAddName}
             onGenderChange={setAddGender}
             onImageUrlChange={setAddImageUrl}
+            onRoleChange={setAddRole}
             onImageUpload={uploadImage}
             isEditMode={false}
             showPasswordSection={true}
@@ -902,10 +912,7 @@ export default function AdminStaffPage() {
             confirmPassword={addConfirmPassword}
             onPasswordChange={setAddPassword}
             onConfirmPasswordChange={setAddConfirmPassword}
-            onAssignSectionsClick={() => {
-              // After creating staff, open assign dialog
-              // We'll handle this in the mutation success callback
-            }}
+            onAssignSectionsClick={() => {}}
           />
           <DialogFooter>
             <Button variant="outline" onClick={() => setAddStaffOpen(false)}>
@@ -939,7 +946,7 @@ export default function AdminStaffPage() {
                   <SelectValue placeholder="انتخاب کارمند" />
                 </SelectTrigger>
                 <SelectContent>
-                  {staffData?.filter((s: any) => s.role === "staff").map((s: any) => (
+                  {staffData?.filter((s: any) => s.role === "staff" || s.role === "pos").map((s: any) => (
                     <SelectItem key={s.id} value={s.id}>
                       {s.name || s.phone}
                     </SelectItem>

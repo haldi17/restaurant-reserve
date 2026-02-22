@@ -11,6 +11,7 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-bronze: var(--bronze);
   --font-display: var(--font-playfair);
   --font-heading: var(--font-poppins);
   --font-body: var(--font-dm-sans);
@@ -59,6 +60,12 @@ body {
 /* Login page - same font as admin panel for buttons and card content */
 .login-page-card,
 .login-page-card * {
+  font-family: Shabnam, Vazirmatn, sans-serif !important;
+}
+
+/* Admin dialogs (portaled) - use admin font since they render outside data-admin-panel */
+.admin-dialog,
+.admin-dialog * {
   font-family: Shabnam, Vazirmatn, sans-serif !important;
 }
 
@@ -1148,11 +1155,14 @@ h4-persian, .h4-persian {
   --menu-glow: rgba(186, 151, 95, 0.25);
   --menu-glow-strong: rgba(186, 151, 95, 0.4);
   --menu-card-hover: rgba(186, 151, 95, 0.08);
+  --menu-cta: var(--bronze);
+  --menu-cta-hover: #d4b88a;
+  --menu-cta-text: #1a1e29;
   font-family: "Modamfa", Shabnam, sans-serif;
 }
 
 [data-client-menu="true"] .menu-font-nastaliq {
-  font-family: "Jedira", "BrittanySignature", "IranNastaliq", "Modamfa", Shabnam, sans-serif;
+  font-family: "Mirza", "Gulzar", "Jedira", "BrittanySignature", "IranNastaliq", "Modamfa", Shabnam, sans-serif;
 }
 
 [data-client-menu="true"] .menu-premium-bg {
@@ -1166,6 +1176,7 @@ h4-persian, .h4-persian {
 [data-client-menu="true"] nav.menu-category-nav {
   position: sticky;
   top: 5.25rem; /* just below fixed header (5rem) + small gap */
+  z-index: 30; /* above menu content so it doesn't go behind item titles on mobile */
   transition:
     top 0.4s cubic-bezier(0.22, 1, 0.36, 1),
     padding 0.4s cubic-bezier(0.22, 1, 0.36, 1),
@@ -1206,12 +1217,18 @@ h4-persian, .h4-persian {
   pointer-events: none;
   border-radius: 0.75rem;
   box-shadow: 0 0 0 3px rgba(186, 151, 95, 0.65);
-  transition:
-    left 0.35s cubic-bezier(0.22, 1, 0.36, 1),
-    top 0.35s cubic-bezier(0.22, 1, 0.36, 1),
-    width 0.35s cubic-bezier(0.22, 1, 0.36, 1),
-    height 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  opacity: 1;
   z-index: 0;
+  transition:
+    left 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+    top 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+    height 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.25s ease-out;
+}
+[data-client-menu="true"] .menu-category-indicator.menu-category-indicator-hidden {
+  opacity: 0;
+  pointer-events: none;
 }
 [data-client-menu="true"] nav.menu-category-nav[data-nav-compact="true"] .menu-category-indicator {
   border-radius: 0.5rem;
@@ -1293,7 +1310,7 @@ h4-persian, .h4-persian {
   padding: 0.25rem 0.35rem;
 }
 [data-client-menu="true"] .menu-cat-card-label {
-  font-family: "Jedira", "BrittanySignature", "IranNastaliq", "Modamfa", Shabnam, sans-serif;
+  font-family: "Mirza", "Gulzar", "Jedira", "BrittanySignature", "IranNastaliq", "Modamfa", Shabnam, sans-serif;
   font-size: 0.6rem;
   font-weight: 600;
   color: rgb(253 230 138);
@@ -1313,9 +1330,6 @@ h4-persian, .h4-persian {
     border-color 0.2s ease,
     filter 0.5s cubic-bezier(0.22, 1, 0.36, 1),
     opacity 0.5s cubic-bezier(0.22, 1, 0.36, 1);
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
 }
 [data-client-menu="true"] .menu-item-card[data-in-view="false"] {
   filter: blur(4px);
@@ -1325,41 +1339,33 @@ h4-persian, .h4-persian {
   filter: blur(0);
   opacity: 1;
 }
-[data-client-menu="true"] .menu-item-card .menu-item-content {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-[data-client-menu="true"] .menu-item-card .menu-item-body {
-  flex: 1 1 auto;
-  min-height: 0;
-}
 @media (hover: hover) {
   [data-client-menu="true"] .menu-item-card:hover {
-    transform: translateY(-1px);
-    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25), 0 0 0 1px var(--menu-glow);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35), 0 0 0 1px var(--menu-glow);
     border-color: var(--menu-glow);
   }
 }
-/* Item image: appetite shine and hover zoom */
+/* Image fills card; overlay for readable text */
 [data-client-menu="true"] .menu-item-image-wrap {
-  position: relative;
   overflow: hidden;
 }
-[data-client-menu="true"] .menu-item-image-wrap::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(180deg, transparent 40%, rgba(0,0,0,0.15) 80%, rgba(0,0,0,0.35) 100%);
-  pointer-events: none;
+[data-client-menu="true"] .menu-item-image-overlay {
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    transparent 25%,
+    rgba(0, 0, 0, 0.2) 55%,
+    rgba(0, 0, 0, 0.75) 85%,
+    rgba(0, 0, 0, 0.92) 100%
+  );
 }
 [data-client-menu="true"] .menu-item-image-wrap img {
   transition: transform 0.4s ease;
 }
 @media (hover: hover) {
   [data-client-menu="true"] .menu-item-card:hover .menu-item-image-wrap img {
-    transform: scale(1.06);
+    transform: scale(1.05);
   }
 }
 
@@ -1379,4 +1385,14 @@ h4-persian, .h4-persian {
   border-top: 1px solid var(--menu-border);
   box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.3);
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+}
+
+[data-client-menu="true"] .menu-cta-btn {
+  background-color: var(--menu-cta);
+  color: var(--menu-cta-text);
+  box-shadow: 0 2px 8px rgba(186, 151, 95, 0.3);
+}
+[data-client-menu="true"] .menu-cta-btn:hover {
+  background-color: var(--menu-cta-hover);
+  box-shadow: 0 4px 12px rgba(186, 151, 95, 0.35);
 }

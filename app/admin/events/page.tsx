@@ -290,9 +290,7 @@ export default function AdminEventsPage() {
                   label="تصویر رویداد"
                   value={formData.imageUrl}
                   onChange={(url) => setFormData({ ...formData, imageUrl: url || "" })}
-                  aspectRatio={0.8} // Flexible ratio that works for both mobile and desktop
-                  recommendedWidth={1200}
-                  recommendedHeight={1500}
+                  usage="event"
                   maxSizeMB={5}
                   onUpload={async (file) => {
                     const formData = new FormData()

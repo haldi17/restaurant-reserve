@@ -3,6 +3,8 @@ import { prisma } from "@/lib/db/prisma"
 import { getAuthToken } from "@/lib/auth/middleware"
 import { verifyToken } from "@/lib/auth/jwt"
 import { LocationType } from "@prisma/client"
+import { getIO } from "@/lib/websocket/server"
+import { emitAdminLocationsInvalidations } from "@/lib/websocket/invalidation"
 
 export async function GET(
   request: NextRequest,
@@ -86,6 +88,7 @@ export async function PATCH(
       data: updateData,
     })
 
+    emitAdminLocationsInvalidations(getIO())
     return NextResponse.json({ location })
   } catch (error: any) {
     if (error.code === "P2025") {
@@ -140,6 +143,7 @@ export async function DELETE(
       where: { id },
     })
 
+    emitAdminLocationsInvalidations(getIO())
     return NextResponse.json({ success: true })
   } catch (error: any) {
     if (error.code === "P2025") {

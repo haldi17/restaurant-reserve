@@ -1,6 +1,9 @@
-import { PrismaClient, LocationType } from "@prisma/client"
+import { PrismaClient, LocationType, PaymentFeature, UserRole } from "@prisma/client"
+import { hashPassword } from "@/lib/auth/password"
 
 const prisma = new PrismaClient()
+
+const SEED_PASSWORD = "123456"
 
 // Check for --only-holidays flag
 const onlyHolidays = process.argv.includes("--only-holidays") || process.argv.includes("--holidays-only")
@@ -320,16 +323,19 @@ async function main() {
   const adminPhone = process.env.ADMIN_PHONE || "09123456789"
   const adminName = process.env.ADMIN_NAME || "مدیر سیستم"
 
+  const adminPasswordHash = await hashPassword(SEED_PASSWORD)
   const adminUser = await prisma.user.upsert({
     where: { phone: adminPhone },
     update: {
-      role: "admin",
+      role: UserRole.admin,
       name: adminName,
+      passwordHash: adminPasswordHash,
     },
     create: {
       phone: adminPhone,
       name: adminName,
-      role: "admin",
+      role: UserRole.admin,
+      passwordHash: adminPasswordHash,
     },
   })
 
@@ -368,21 +374,107 @@ async function main() {
 
   console.log("✅ App settings created")
 
+  // Payment gateways and method features (backfill + reservation online method)
+  const bandSaman = await prisma.paymentGateway.upsert({
+    where: { slug: "band_saman" },
+    update: {},
+    create: {
+      slug: "band_saman",
+      name: "درگاه سامان",
+      isActive: true,
+    },
+  })
+  console.log("✅ Payment gateway:", bandSaman.name)
+
+  const existingMethods = await prisma.paymentMethod.findMany({
+    include: { features: true },
+  })
+  for (const method of existingMethods) {
+    const hasOrder = method.features.some((f) => f.feature === PaymentFeature.order)
+    if (!hasOrder) {
+      await prisma.paymentMethodFeature.upsert({
+        where: {
+          paymentMethodId_feature: { paymentMethodId: method.id, feature: PaymentFeature.order },
+        },
+        create: { paymentMethodId: method.id, feature: PaymentFeature.order, isActive: true },
+        update: { isActive: true },
+      })
+    }
+  }
+  console.log("✅ Backfilled PaymentMethodFeature (order) for existing methods")
+
+  const onlineSaman = await prisma.paymentMethod.findFirst({
+    where: { type: "online", paymentGatewayId: bandSaman.id },
+  })
+  if (!onlineSaman) {
+    await prisma.paymentMethod.create({
+      data: {
+        name: "پرداخت آنلاین سامان",
+        type: "online",
+        paymentGatewayId: bandSaman.id,
+        isActive: true,
+        sortOrder: 1000,
+        features: {
+          create: [
+            { feature: PaymentFeature.reservation, isActive: true },
+            { feature: PaymentFeature.order, isActive: false },
+          ],
+        },
+      },
+    })
+    console.log("✅ Created payment method: پرداخت آنلاین سامان (reservation)")
+  }
+
   // Seed Iranian holidays
   await seedHolidays()
 
-  // Create sample staff users (optional)
+  // Create sample staff, kitchen, and POS users (password: 123456)
+  const staffPasswordHash = await hashPassword(SEED_PASSWORD)
   const staffPhone = process.env.STAFF_PHONE || "09111111111"
   const staffUser = await prisma.user.upsert({
     where: { phone: staffPhone },
     update: {
-      role: "staff",
+      role: UserRole.staff,
       name: "کارمند نمونه",
+      passwordHash: staffPasswordHash,
     },
     create: {
       phone: staffPhone,
       name: "کارمند نمونه",
-      role: "staff",
+      role: UserRole.staff,
+      passwordHash: staffPasswordHash,
+    },
+  })
+
+  const kitchenPhone = process.env.KITCHEN_PHONE || "09122222222"
+  const kitchenUser = await prisma.user.upsert({
+    where: { phone: kitchenPhone },
+    update: {
+      role: UserRole.kitchen,
+      name: "کاربر آشپزخانه",
+      passwordHash: staffPasswordHash,
+    },
+    create: {
+      phone: kitchenPhone,
+      name: "کاربر آشپزخانه",
+      role: UserRole.kitchen,
+      passwordHash: staffPasswordHash,
+    },
+  })
+
+  const posPhone = process.env.POS_PHONE || "09133333333"
+  const posUser = await prisma.user.upsert({
+    where: { phone: posPhone },
+    update: {
+      role: UserRole.pos,
+      name: "کاربر صندوق",
+      passwordHash: staffPasswordHash,
+    },
+    create: {
+      phone: posPhone,
+      name: "کاربر صندوق",
+      role: UserRole.pos,
+      passwordHash: staffPasswordHash,
     },
   })
 
@@ -421,7 +513,7 @@ async function main() {
     }
   }
 
-  console.log("✅ Sample staff user created and assigned to sections")
+  console.log("✅ Staff, kitchen, and POS users created (password: 123456)")
 
   console.log("\n🎉 Seed data created successfully")
   console.log(`\n✅ Admin user:`)
@@ -432,7 +524,14 @@ async function main() {
   console.log(`   Phone: ${staffUser.phone}`)
   console.log(`   Name: ${staffUser.name}`)
   console.log(`   Assigned sections: ${createdSections.slice(0, 2).map(s => s.name).join(", ")}`)
-  console.log(`\n🔑 Login with admin phone: ${adminUser.phone}`)
+  console.log(`\n✅ Kitchen user:`)
+  console.log(`   Phone: ${kitchenUser.phone}`)
+  console.log(`   Name: ${kitchenUser.name}`)
+  console.log(`\n✅ POS user:`)
+  console.log(`   Phone: ${posUser.phone}`)
+  console.log(`   Name: ${posUser.name}`)
+  console.log(`\n🔑 Password for all: ${SEED_PASSWORD}`)
+  console.log(`   Admin: ${adminUser.phone} | Staff: ${staffUser.phone} | Kitchen: ${kitchenPhone} | POS: ${posPhone}`)
   console.log(`   Then access: http://localhost:3000/admin`)
 }
 

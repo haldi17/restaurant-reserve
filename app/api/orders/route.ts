@@ -31,7 +31,7 @@ export async function POST(request: NextRequest) {
   try {
     const token = getAuthToken(request)
     const payload = token ? verifyToken(token) : null
-    const isStaffOrder = payload && ["staff", "admin"].includes(payload.role as string)
+    const isStaffOrder = payload && ["staff", "admin", "pos"].includes(payload.role as string)
 
     const body = await request.json()
     const parsed = createOrderSchema.safeParse(body)

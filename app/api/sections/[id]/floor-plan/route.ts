@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server"
 import { getAuthToken } from "@/lib/auth/middleware"
 import { verifyToken } from "@/lib/auth/jwt"
 import { prisma } from "@/lib/db/prisma"
+import { getIO } from "@/lib/websocket/server"
+import { emitAdminSectionsInvalidations } from "@/lib/websocket/invalidation"
 
 // GET /api/sections/[id]/floor-plan
 // Public read for reservation flow (no auth required). Staff with token are restricted to assigned sections.
@@ -101,6 +103,7 @@ export async function PATCH(
       },
     })
 
+    emitAdminSectionsInvalidations(getIO())
     return NextResponse.json({
       section: updatedSection,
     })

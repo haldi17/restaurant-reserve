@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server"
 import { getAuthToken } from "@/lib/auth/middleware"
 import { verifyToken } from "@/lib/auth/jwt"
 import { prisma } from "@/lib/db/prisma"
+import { getIO } from "@/lib/websocket/server"
+import { emitAdminStaffInvalidations } from "@/lib/websocket/invalidation"
 
 function requireAdmin(request: NextRequest) {
   const token = getAuthToken(request)
@@ -33,7 +35,7 @@ export async function POST(request: NextRequest) {
     }
 
     const staff = await prisma.user.findUnique({
-      where: { id: staffId, role: "staff" },
+      where: { id: staffId, role: { in: ["staff", "pos"] } },
     })
     if (!staff) {
       return NextResponse.json(
@@ -93,6 +95,7 @@ export async function DELETE(request: NextRequest) {
       where: { staffId, sectionId },
     })
 
+    emitAdminStaffInvalidations(getIO())
     return NextResponse.json({ success: true })
   } catch (error: any) {
     console.error("Unassign staff error:", error)

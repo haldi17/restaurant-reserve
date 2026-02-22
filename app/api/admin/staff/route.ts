@@ -3,6 +3,8 @@ import { getAuthToken } from "@/lib/auth/middleware"
 import { verifyToken } from "@/lib/auth/jwt"
 import { prisma } from "@/lib/db/prisma"
 import { hashPassword } from "@/lib/auth/password"
+import { getIO } from "@/lib/websocket/server"
+import { emitAdminStaffInvalidations } from "@/lib/websocket/invalidation"
 
 function requireAdmin(request: NextRequest) {
   const token = getAuthToken(request)
@@ -25,7 +27,7 @@ export async function GET(request: NextRequest) {
 
   try {
     const staff = await prisma.user.findMany({
-      where: { role: { in: ["staff", "kitchen"] } },
+      where: { role: { in: ["staff", "pos", "kitchen"] } },
       select: {
         id: true,
         phone: true,
@@ -76,7 +78,13 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
     const { phone, name, sectionIds, imageUrl, gender, password, role: requestRole } = body
-    const role = requestRole === "kitchen" ? "kitchen" : "staff"
+    // Admin can only assign: staff, pos, kitchen (persist as-is so POS page can filter by pos)
+    const role =
+      requestRole === "kitchen"
+        ? "kitchen"
+        : requestRole === "pos"
+          ? "pos"
+          : "staff"
 
     if (!phone || typeof phone !== "string" || !phone.trim()) {
       return NextResponse.json(
@@ -98,7 +106,8 @@ export async function POST(request: NextRequest) {
     })
 
     if (user) {
-      if (user.role === "staff" || user.role === "kitchen") {
+      const existingStaffRoles = ["staff", "pos", "kitchen"]
+      if (existingStaffRoles.includes(user.role)) {
         return NextResponse.json(
           { error: "این شماره قبلاً به عنوان کارمند ثبت شده است" },
           { status: 400 }
@@ -127,7 +136,8 @@ export async function POST(request: NextRequest) {
       })
     }
 
-    const sectionIdsArray = role === "staff" && Array.isArray(sectionIds) ? sectionIds.filter((id: unknown) => typeof id === "string") : []
+    const sectionIdsArray =
+      (role === "staff" || role === "pos") && Array.isArray(sectionIds) ? sectionIds.filter((id: unknown) => typeof id === "string") : []
     if (sectionIdsArray.length > 0) {
       await prisma.staffSectionAssignment.createMany({
         data: sectionIdsArray.map((sectionId: string) => ({
@@ -163,6 +173,7 @@ export async function POST(request: NextRequest) {
       },
     })
 
+    emitAdminStaffInvalidations(getIO())
     return NextResponse.json({ staff: staffWithAssignments })
   } catch (error: any) {
     console.error("Create staff error:", error)

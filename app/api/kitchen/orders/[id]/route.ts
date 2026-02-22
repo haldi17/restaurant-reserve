@@ -7,7 +7,7 @@ import { emitOrderInvalidations } from "@/lib/websocket/invalidation"
 import { OrderStatus } from "@prisma/client"
 
 const ALLOWED_ROLES = ["kitchen", "admin"]
-const ALLOWED_STATUSES: OrderStatus[] = ["preparing", "ready", "completed"]
+const ALLOWED_STATUSES: OrderStatus[] = ["confirmed", "preparing", "ready", "completed"]
 
 export async function PATCH(
   request: NextRequest,
@@ -29,7 +29,7 @@ export async function PATCH(
 
     if (!status || !ALLOWED_STATUSES.includes(status)) {
       return NextResponse.json(
-        { error: "وضعیت نامعتبر. مجاز: preparing, ready, completed" },
+        { error: "وضعیت نامعتبر. مجاز: confirmed, preparing, ready, completed" },
         { status: 400 }
       )
     }
@@ -40,6 +40,16 @@ export async function PATCH(
     })
     if (!order) {
       return NextResponse.json({ error: "سفارش یافت نشد" }, { status: 404 })
+    }
+
+    // Recall: only allow confirmed when current is preparing or ready
+    if (status === "confirmed") {
+      if (order.status !== "preparing" && order.status !== "ready") {
+        return NextResponse.json(
+          { error: "برگرداندن فقط از «در حال پخت» یا «آماده» امکان‌پذیر است" },
+          { status: 400 }
+        )
+      }
     }
 
     const updated = await prisma.order.update({

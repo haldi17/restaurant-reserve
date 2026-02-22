@@ -13,9 +13,9 @@ datasource db {
 enum UserRole {
   admin
   staff
+  pos
   kitchen
   client
-  customer_club
 }
 
 enum ReservationStatus {
@@ -32,6 +32,17 @@ enum PaymentStatus {
   paid
   failed
   refunded
+}
+
+enum PaymentMethodType {
+  cash
+  pos_card
+  online
+}
+
+enum PaymentFeature {
+  reservation
+  order
 }
 
 enum LocationType {
@@ -79,6 +90,7 @@ model User {
   staffSectionAssignments   StaffSectionAssignment[]
   staffLocationAssignments StaffLocationAssignment[]
   ordersConfirmed      Order[]         @relation("ConfirmedByStaff")
+  ordersPaid           Order[]         @relation("PaidByStaff")
 
   @@index([phone])
   @@index([role])
@@ -263,24 +275,28 @@ model PromoCode {
 }
 
 model Payment {
-  id             String        @id @default(cuid())
-  reservationId  String        @unique
-  amount         Float         // Final charged amount (after discount)
-  discountAmount Float         @default(0) // Discount applied from promo
-  coverCharge    Float
-  minSpend       Float
-  status         PaymentStatus @default(unpaid)
-  transactionId  String?
-  gatewayResponse Json?        // Store gateway response
-  paidAt         DateTime?
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
+  id               String         @id @default(cuid())
+  reservationId    String         @unique
+  amount           Float          // Final charged amount (after discount)
+  discountAmount   Float          @default(0) // Discount applied from promo
+  coverCharge      Float
+  minSpend         Float
+  status           PaymentStatus  @default(unpaid)
+  transactionId   String?
+  gatewayResponse  Json?          // Store gateway response
+  paidAt           DateTime?
+  paymentMethodId  String?        // Which method was used (e.g. online سامان)
+  gatewaySlug      String?        // Gateway used for verification in callback
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
 
-  reservation Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  reservation   Reservation  @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  paymentMethod PaymentMethod? @relation(fields: [paymentMethodId], references: [id], onDelete: SetNull)
 
   @@index([reservationId])
   @@index([status])
   @@index([transactionId])
+  @@index([gatewaySlug])
 }
 
 model SMSLog {
@@ -310,6 +326,7 @@ model SectionClosure {
   @@index([date])
 }
 
+// Client stats (all customers are clients; this stores booking/spend/feedback per client)
 model CustomerClub {
   id             String    @id @default(cuid())
   userId         String    @unique
@@ -421,6 +438,54 @@ model TimeSlot {
 
 // ---- Menu & ordering (additive; does not change reservation/payment) ----
 
+// Payment gateways (e.g. band_saman); config from env per slug
+model PaymentGateway {
+  id        String   @id @default(cuid())
+  slug      String   @unique
+  name      String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  paymentMethods PaymentMethod[]
+}
+
+// Payment methods (admin-manageable; e.g. نقد, کارتخوان, آنلاین سامان)
+model PaymentMethod {
+  id                String            @id @default(cuid())
+  name              String            @unique
+  type              PaymentMethodType @default(cash)
+  sortOrder         Int               @default(0)
+  isActive          Boolean           @default(true)
+  paymentGatewayId  String?           // Required when type = online
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  paymentGateway PaymentGateway? @relation(fields: [paymentGatewayId], references: [id], onDelete: SetNull)
+  features       PaymentMethodFeature[]
+  payments       Payment[]
+
+  @@index([paymentGatewayId])
+  @@index([type])
+}
+
+// Which payment methods are enabled for which feature (reservation, order, ...)
+model PaymentMethodFeature {
+  id             String        @id @default(cuid())
+  paymentMethodId String
+  feature        PaymentFeature
+  isActive       Boolean       @default(true)
+  sortOrder      Int           @default(0)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  paymentMethod PaymentMethod @relation(fields: [paymentMethodId], references: [id], onDelete: Cascade)
+
+  @@unique([paymentMethodId, feature])
+  @@index([feature])
+  @@index([paymentMethodId])
+}
+
 // Managed options for menu item "kitchen station" (KDS filter) and "badge" (display label)
 model KitchenStation {
   id        String   @id @default(cuid())
@@ -508,6 +573,13 @@ model Order {
   discountAmount     Float       @default(0)
   discountReason     String?
   isPriority         Boolean     @default(false)
+  paidAt             DateTime?   // Set when paid at POS (classic checkout)
+  paidByStaffId      String?     // Staff who marked order paid at POS
+  factorNumber       String?     @unique // Set when paid (e.g. F-{orderId.slice(-8)})
+  paymentMethod      String?     // Id or name from PaymentMethod (admin-managed)
+  tipAmount          Float?      // Optional tip at payment
+  tipMethod          String?     // Optional (e.g. نقد, کارت)
+  customerName       String?     // Optional display on factor
   createdAt          DateTime    @default(now())
   updatedAt          DateTime    @updatedAt
 
@@ -516,6 +588,7 @@ model Order {
   location        Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
   items           OrderItem[]
   confirmedByStaff User?   @relation("ConfirmedByStaff", fields: [confirmedByStaffId], references: [id], onDelete: SetNull)
+  paidByStaff     User?   @relation("PaidByStaff", fields: [paidByStaffId], references: [id], onDelete: SetNull)
   confirmationCode OrderConfirmationCode?
 
   @@index([tableId])

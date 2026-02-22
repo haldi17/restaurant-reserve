@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation"
 export default function StaffPOSRedirectPage() {
   const router = useRouter()
   useEffect(() => {
-    router.replace("/pos")
+    router.replace("/staff/order-entry")
   }, [router])
   return (
     <div className="flex items-center justify-center min-h-[40vh]">

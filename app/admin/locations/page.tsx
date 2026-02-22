@@ -437,8 +437,7 @@ export default function AdminLocationsPage() {
                 onChange={(url) =>
                   setFormData({ ...formData, imageUrl: url })
                 }
-                aspectRatio="16/9"
-                recommendedSize="1200x675"
+                usage="location"
               />
             </div>
 

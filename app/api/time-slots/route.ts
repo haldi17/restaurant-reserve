@@ -4,6 +4,8 @@ import { getAuthToken } from "@/lib/auth/middleware"
 import { verifyToken } from "@/lib/auth/jwt"
 import { resolveTimeSlots, resolveTimeSlotsWithAvailability } from "@/lib/time-slots/resolver"
 import { z } from "zod"
+import { getIO } from "@/lib/websocket/server"
+import { emitAdminTimeSlotsInvalidations } from "@/lib/websocket/invalidation"
 
 const createTimeSlotSchema = z.object({
   locationId: z.string().optional().nullable(),
@@ -188,6 +190,7 @@ export async function POST(request: NextRequest) {
       },
     })
 
+    emitAdminTimeSlotsInvalidations(getIO())
     return NextResponse.json({ timeSlot })
   } catch (error: any) {
     console.error("Create time slot error:", error)
@@ -264,6 +267,7 @@ export async function PATCH(request: NextRequest) {
       },
     })
 
+    emitAdminTimeSlotsInvalidations(getIO())
     return NextResponse.json({ timeSlot })
   } catch (error: any) {
     if (error.code === "P2025") {
@@ -310,6 +314,7 @@ export async function DELETE(request: NextRequest) {
       where: { id },
     })
 
+    emitAdminTimeSlotsInvalidations(getIO())
     return NextResponse.json({ success: true })
   } catch (error: any) {
     if (error.code === "P2025") {

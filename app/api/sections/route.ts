@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/db/prisma"
 import { getAuthToken } from "@/lib/auth/middleware"
 import { verifyToken } from "@/lib/auth/jwt"
+import { getIO } from "@/lib/websocket/server"
+import { emitAdminSectionsInvalidations } from "@/lib/websocket/invalidation"
 
 export async function GET(request: NextRequest) {
   try {
@@ -169,6 +171,7 @@ export async function POST(request: NextRequest) {
       tableCount: section.tables.length,
     }
 
+    emitAdminSectionsInvalidations(getIO())
     return NextResponse.json({ section: sectionWithCapacity })
   } catch (error: any) {
     console.error("Create section error:", error)

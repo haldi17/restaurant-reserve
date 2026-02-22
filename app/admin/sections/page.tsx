@@ -88,26 +88,36 @@ export default function AdminSectionsPage() {
 
   // Fetch upcoming closures for all sections in the location
   const { data: allClosures = [] } = useQuery({
-    queryKey: ["admin", "all-section-closures", selectedLocationId, sections.length],
+    queryKey: [
+      "admin",
+      "all-section-closures",
+      selectedLocationId,
+      sections.length,
+    ],
     queryFn: async () => {
       if (!selectedLocationId || sections.length === 0) return [];
       const today = new Date();
       today.setHours(0, 0, 0, 0);
-      
+
       // Fetch closures for all sections
       const closurePromises = sections.map((section: any) =>
         axios.get(`/api/sections/${section.id}/closures`).then((res) => ({
           sectionId: section.id,
           closures: res.data.closures || [],
-        }))
+        })),
       );
-      
+
       const results = await Promise.all(closurePromises);
       const allClosuresData: Array<{
         sectionId: string;
-        closures: Array<{ id: string; date: string; sans: string | null; reason: string | null }>;
+        closures: Array<{
+          id: string;
+          date: string;
+          sans: string | null;
+          reason: string | null;
+        }>;
       }> = results;
-      
+
       // Filter and flatten closures (only upcoming ones)
       const upcomingClosures: Array<{
         sectionId: string;
@@ -116,7 +126,7 @@ export default function AdminSectionsPage() {
         sans: string | null;
         reason: string | null;
       }> = [];
-      
+
       allClosuresData.forEach(({ sectionId, closures }) => {
         closures.forEach((closure) => {
           const closureDate = new Date(closure.date);
@@ -132,32 +142,40 @@ export default function AdminSectionsPage() {
           }
         });
       });
-      
-      return upcomingClosures.sort((a, b) => a.date.getTime() - b.date.getTime());
+
+      return upcomingClosures.sort(
+        (a, b) => a.date.getTime() - b.date.getTime(),
+      );
     },
     enabled: !!selectedLocationId && sections.length > 0,
   });
 
   // Calculate statistics per section
   const sectionClosureStats = React.useMemo(() => {
-    const stats: Record<string, {
-      total: number;
-      nextClosure: Date | null;
-      fullDayClosures: number;
-      timeSlotClosures: number;
-    }> = {};
-    
+    const stats: Record<
+      string,
+      {
+        total: number;
+        nextClosure: Date | null;
+        fullDayClosures: number;
+        timeSlotClosures: number;
+      }
+    > = {};
+
     sections.forEach((section: any) => {
       const sectionClosures = allClosures.filter(
-        (c: any) => c.sectionId === section.id
+        (c: any) => c.sectionId === section.id,
       );
-      
-      const fullDayClosures = sectionClosures.filter((c: any) => !c.sans).length;
-      const timeSlotClosures = sectionClosures.filter((c: any) => c.sans).length;
-      const nextClosure = sectionClosures.length > 0 
-        ? sectionClosures[0].date 
-        : null;
-      
+
+      const fullDayClosures = sectionClosures.filter(
+        (c: any) => !c.sans,
+      ).length;
+      const timeSlotClosures = sectionClosures.filter(
+        (c: any) => c.sans,
+      ).length;
+      const nextClosure =
+        sectionClosures.length > 0 ? sectionClosures[0].date : null;
+
       stats[section.id] = {
         total: sectionClosures.length,
         nextClosure,
@@ -165,7 +183,7 @@ export default function AdminSectionsPage() {
         timeSlotClosures,
       };
     });
-    
+
     return stats;
   }, [sections, allClosures]);
 
@@ -201,7 +219,7 @@ export default function AdminSectionsPage() {
     return generateLocationTimeSlots(
       sectionLocation.openingHours as any,
       sectionLocation.slotInterval || 60,
-      closureFormData.date
+      closureFormData.date,
     );
   }, [sectionLocation, closureFormData.date]);
 
@@ -335,11 +353,12 @@ export default function AdminSectionsPage() {
       "دید تقریبی",
       "دید کامل",
       "دید محدود",
-      "دید به سن (شمارش در ظرفیت رویداد)"
+      "دید به سن (شمارش در ظرفیت رویداد)",
     ];
     const trimmedViewType = section.viewType ? section.viewType.trim() : "";
-    const matchedViewType = validViewTypes.find(vt => vt === trimmedViewType) || "";
-    
+    const matchedViewType =
+      validViewTypes.find((vt) => vt === trimmedViewType) || "";
+
     setFormData({
       name: section.name,
       locationId: section.locationId,
@@ -371,7 +390,7 @@ export default function AdminSectionsPage() {
       <div className="flex items-center justify-center min-h-[300px]">
         <div className="text-slate-400">در حال بارگذاری مکان‌ها...</div>
       </div>
-    )
+    );
   }
 
   return (
@@ -580,32 +599,52 @@ export default function AdminSectionsPage() {
                                 <span className="font-medium text-slate-300">
                                   بستن‌های پیش‌رو:
                                 </span>
-                                <Badge variant="bronze" className="text-xs px-1.5 py-0.5">
+                                <Badge
+                                  variant="bronze"
+                                  className="text-xs px-1.5 py-0.5"
+                                >
                                   {sectionClosureStats[section.id].total} مورد
                                 </Badge>
                               </div>
                               <div className="mt-1.5 space-y-1 text-xs text-slate-400">
-                                {sectionClosureStats[section.id].fullDayClosures > 0 && (
+                                {sectionClosureStats[section.id]
+                                  .fullDayClosures > 0 && (
                                   <div className="flex items-center gap-1.5">
                                     <span className="w-1.5 h-1.5 rounded-full bg-red-400"></span>
                                     <span>
-                                      {sectionClosureStats[section.id].fullDayClosures} روز کامل
+                                      {
+                                        sectionClosureStats[section.id]
+                                          .fullDayClosures
+                                      }{" "}
+                                      روز کامل
                                     </span>
                                   </div>
                                 )}
-                                {sectionClosureStats[section.id].timeSlotClosures > 0 && (
+                                {sectionClosureStats[section.id]
+                                  .timeSlotClosures > 0 && (
                                   <div className="flex items-center gap-1.5">
                                     <span className="w-1.5 h-1.5 rounded-full bg-yellow-400"></span>
                                     <span>
-                                      {sectionClosureStats[section.id].timeSlotClosures} سانس خاص
+                                      {
+                                        sectionClosureStats[section.id]
+                                          .timeSlotClosures
+                                      }{" "}
+                                      سانس خاص
                                     </span>
                                   </div>
                                 )}
-                                {sectionClosureStats[section.id].nextClosure && (
+                                {sectionClosureStats[section.id]
+                                  .nextClosure && (
                                   <div className="flex items-center gap-1.5 mt-1.5 pt-1.5 border-t border-slate-700/30">
                                     <Clock className="w-3 h-3 text-bronze-400" />
                                     <span className="text-bronze-300">
-                                      بعدی: {format(sectionClosureStats[section.id].nextClosure!, "d MMMM yyyy", { locale: faIR })}
+                                      بعدی:{" "}
+                                      {format(
+                                        sectionClosureStats[section.id]
+                                          .nextClosure!,
+                                        "d MMMM yyyy",
+                                        { locale: faIR },
+                                      )}
                                     </span>
                                   </div>
                                 )}
@@ -703,7 +742,10 @@ export default function AdminSectionsPage() {
 
       {/* Closures Management Dialog */}
       <Dialog open={showClosuresModal} onOpenChange={setShowClosuresModal}>
-        <DialogContent className="admin-panel max-w-2xl" data-admin-panel="true">
+        <DialogContent
+          className="admin-panel max-w-2xl"
+          data-admin-panel="true"
+        >
           <DialogHeader>
             <DialogTitle className="h2-persian text-gradient-bronze">
               مدیریت بستن بخش
@@ -823,7 +865,11 @@ export default function AdminSectionsPage() {
                         <div className="flex items-center justify-between">
                           <div className="space-y-2 flex-1">
                             <div className="flex items-center gap-2 flex-wrap">
-                              <Badge variant="bronze" style="outline" className="text-xs">
+                              <Badge
+                                variant="bronze"
+                                style="outline"
+                                className="text-xs"
+                              >
                                 <Calendar className="w-3 h-3 ml-1" />
                                 {format(new Date(closure.date), "d MMMM yyyy", {
                                   locale: faIR,

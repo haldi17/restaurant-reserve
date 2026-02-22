@@ -154,12 +154,8 @@ export default function AdminMenuCategoriesPage() {
                 label="تصویر دسته (اختیاری)"
                 value={categoryForm.imageUrl || null}
                 onChange={(url) => setCategoryForm((f) => ({ ...f, imageUrl: url || "" }))}
-                aspectRatio="1"
-                recommendedWidth={500}
-                recommendedHeight={500}
-                recommendedSize="500x500"
+                usage="category"
                 maxSizeMB={5}
-                sameAspectDesktopMobile
                 onUpload={async (file) => {
                   const fd = new FormData()
                   fd.append("file", file)
