@@ -3,6 +3,8 @@ import { prisma } from "@/lib/db/prisma"
 import { getAuthToken } from "@/lib/auth/middleware"
 import { verifyToken } from "@/lib/auth/jwt"
 import { resolveTimeSlots, resolveTimeSlotsWithAvailability } from "@/lib/time-slots/resolver"
+import { dayBounds } from "@/lib/reservations/occupancy"
+import { DEFAULT_VENUE_TIME_ZONE } from "@/lib/dates"
 import { z } from "zod"
 import { getIO } from "@/lib/websocket/server"
 import { emitAdminTimeSlotsInvalidations } from "@/lib/websocket/invalidation"
@@ -67,12 +69,16 @@ export async function GET(request: NextRequest) {
       
       // Date filter
       if (dateParam) {
-        const date = new Date(dateParam)
-        const startOfDay = new Date(date)
-        startOfDay.setHours(0, 0, 0, 0)
-        const endOfDay = new Date(date)
-        endOfDay.setHours(23, 59, 59, 999)
-        
+        let timeZone = DEFAULT_VENUE_TIME_ZONE
+        if (locationId) {
+          const location = await prisma.location.findUnique({
+            where: { id: locationId },
+            select: { timeZone: true },
+          })
+          if (location?.timeZone) timeZone = location.timeZone
+        }
+        const { startOfDay, endOfDay } = dayBounds(dateParam, timeZone)
+
         whereClause.date = {
           gte: startOfDay,
           lte: endOfDay,

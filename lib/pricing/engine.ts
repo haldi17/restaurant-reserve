@@ -1,26 +1,41 @@
 import { prisma } from "@/lib/db/prisma"
+import {
+  civilDayBoundsForPrisma,
+  DEFAULT_VENUE_TIME_ZONE,
+  toCivilDateInZone,
+  weekdayInZone,
+} from "@/lib/dates"
 
 export interface PriceCalculation {
   sectionId: string
   minReservePerPerson: number
   minOrderPerPerson: number
-  basePerPerson: number // minReservePerPerson + minOrderPerPerson
-  totalBase: number // basePerPerson * guestCount
+  basePerPerson: number
+  totalBase: number
   eventId?: string | null
-  eventPricePerPerson?: number // Only if event exists
-  eventTotal?: number // eventPricePerPerson * guestCount (only if event exists)
-  finalAmount: number // totalBase + eventTotal (or just totalBase if no event)
+  eventPricePerPerson?: number
+  eventTotal?: number
+  finalAmount: number
   pricingRuleId: string
 }
 
 export async function calculatePrice(
-  date: Date,
+  date: Date | string,
   guestCount: number,
-  sectionId: string, // Required - pricing is section-based
-  sans?: string | null, // Optional - time slot for sans-based pricing
-  eventId?: string | null // Optional - for event price addition
+  sectionId: string,
+  sans?: string | null,
+  eventId?: string | null,
+  timeZone: string = DEFAULT_VENUE_TIME_ZONE
 ): Promise<PriceCalculation> {
-  // 1. Find Event (if exists for date)
+  const section = await prisma.section.findUnique({
+    where: { id: sectionId },
+    include: { location: { select: { timeZone: true } } },
+  })
+  const zone = section?.location?.timeZone || timeZone
+  const civilDate = toCivilDateInZone(date, zone)
+  const { startOfDay, endOfDay } = civilDayBoundsForPrisma(civilDate, zone)
+  const dayOfWeek = weekdayInZone(civilDate, zone)
+
   const event = eventId
     ? await prisma.event.findUnique({
         where: { id: eventId },
@@ -28,29 +43,22 @@ export async function calculatePrice(
     : await prisma.event.findFirst({
         where: {
           date: {
-            gte: new Date(new Date(date).setHours(0, 0, 0, 0)),
-            lt: new Date(new Date(date).setHours(23, 59, 59, 999)),
+            gte: startOfDay,
+            lte: endOfDay,
           },
           isActive: true,
         },
       })
 
-  // 2. Get day of week (0 = Sunday, 6 = Saturday)
-  const dayOfWeek = date.getDay()
-
-  // 3. Find Pricing Rule for section (priority order with sans support)
-  // Priority: Specific Date + Sans > Specific Date > Day of Week + Sans > Day of Week > Default + Sans > Default
-
   let pricingRule = null
 
-  // Priority 1: Specific Date + Sans (highest priority)
   if (sans) {
     pricingRule = await prisma.pricingRule.findFirst({
       where: {
         sectionId,
         specificDate: {
-          gte: new Date(new Date(date).setHours(0, 0, 0, 0)),
-          lt: new Date(new Date(date).setHours(23, 59, 59, 999)),
+          gte: startOfDay,
+          lte: endOfDay,
         },
         sans,
         isActive: true,
@@ -61,16 +69,15 @@ export async function calculatePrice(
     })
   }
 
-  // Priority 2: Specific Date (no sans)
   if (!pricingRule) {
     pricingRule = await prisma.pricingRule.findFirst({
       where: {
         sectionId,
         specificDate: {
-          gte: new Date(new Date(date).setHours(0, 0, 0, 0)),
-          lt: new Date(new Date(date).setHours(23, 59, 59, 999)),
+          gte: startOfDay,
+          lte: endOfDay,
         },
-        sans: null, // Ensure no sans
+        sans: null,
         isActive: true,
       },
       orderBy: {
@@ -79,7 +86,6 @@ export async function calculatePrice(
     })
   }
 
-  // Priority 3: Day of Week + Sans
   if (!pricingRule && sans) {
     pricingRule = await prisma.pricingRule.findFirst({
       where: {
@@ -87,40 +93,6 @@ export async function calculatePrice(
         dayOfWeek: {
           has: dayOfWeek,
         },
-        specificDate: null, // Ensure no specificDate
-        sans,
-        isActive: true,
-      },
-      orderBy: {
-        createdAt: "desc",
-      },
-    })
-  }
-
-  // Priority 4: Day of Week (no sans)
-  if (!pricingRule) {
-    pricingRule = await prisma.pricingRule.findFirst({
-      where: {
-        sectionId,
-        dayOfWeek: {
-          has: dayOfWeek,
-        },
-        specificDate: null, // Ensure no specificDate
-        sans: null, // Ensure no sans
-        isActive: true,
-      },
-      orderBy: {
-        createdAt: "desc",
-      },
-    })
-  }
-
-  // Priority 5: Default + Sans
-  if (!pricingRule && sans) {
-    pricingRule = await prisma.pricingRule.findFirst({
-      where: {
-        sectionId,
-        dayOfWeek: [],
         specificDate: null,
         sans,
         isActive: true,
@@ -131,12 +103,13 @@ export async function calculatePrice(
     })
   }
 
-  // Priority 6: Default (no sans, no dayOfWeek, no specificDate)
   if (!pricingRule) {
     pricingRule = await prisma.pricingRule.findFirst({
       where: {
         sectionId,
-        dayOfWeek: [],
+        dayOfWeek: {
+          has: dayOfWeek,
+        },
         specificDate: null,
         sans: null,
         isActive: true,
@@ -147,18 +120,45 @@ export async function calculatePrice(
     })
   }
 
-  // If no pricing rule exists, throw error (section must have pricing)
+  if (!pricingRule && sans) {
+    pricingRule = await prisma.pricingRule.findFirst({
+      where: {
+        sectionId,
+        dayOfWeek: { equals: [] },
+        specificDate: null,
+        sans,
+        isActive: true,
+      },
+      orderBy: {
+        createdAt: "desc",
+      },
+    })
+  }
+
+  if (!pricingRule) {
+    pricingRule = await prisma.pricingRule.findFirst({
+      where: {
+        sectionId,
+        dayOfWeek: { equals: [] },
+        specificDate: null,
+        sans: null,
+        isActive: true,
+      },
+      orderBy: {
+        createdAt: "desc",
+      },
+    })
+  }
+
   if (!pricingRule) {
     throw new Error(`No pricing rule found for section ${sectionId}`)
   }
 
-  // 4. Calculate pricing
   const minReservePerPerson = pricingRule.minReservePerPerson
   const minOrderPerPerson = pricingRule.minOrderPerPerson
   const basePerPerson = minReservePerPerson + minOrderPerPerson
   const totalBase = basePerPerson * guestCount
 
-  // Event price is ADDITIVE (not replacement)
   let eventPricePerPerson: number | undefined
   let eventTotal: number | undefined
 
@@ -167,7 +167,6 @@ export async function calculatePrice(
     eventTotal = eventPricePerPerson * guestCount
   }
 
-  // Final amount = base + event addition
   const finalAmount = totalBase + (eventTotal || 0)
 
   return {

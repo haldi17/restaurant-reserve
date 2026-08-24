@@ -16,6 +16,8 @@ enum UserRole {
   pos
   kitchen
   client
+  courier_admin
+  courier
 }
 
 enum ReservationStatus {
@@ -86,11 +88,13 @@ model User {
 
   reservations         Reservation[]
   customerClub         CustomerClub?
+  customer             Customer?      // Optional 1:1 customer profile (addresses, phones)
   otpCodes             OTPCode[]
   staffSectionAssignments   StaffSectionAssignment[]
   staffLocationAssignments StaffLocationAssignment[]
   ordersConfirmed      Order[]         @relation("ConfirmedByStaff")
   ordersPaid           Order[]         @relation("PaidByStaff")
+  courier              Courier?        // Optional 1:1 for users with role courier
 
   @@index([phone])
   @@index([role])
@@ -120,6 +124,8 @@ model Location {
   menuItems   Json?         // Menu items for this location (for future menu system)
   openingHours Json?        // Opening hours: { default: { open: "20:00", close: "02:00" }, days: { [dayOfWeek]: { open: "...", close: "..." } } }
   slotInterval Int?         // Time slot interval in minutes (default: 60)
+  timeZone    String        @default("Asia/Tehran") // IANA timezone for business days
+  calendar    String        @default("persian") // CLDR calendar id for display (persian | gregory)
   isActive    Boolean       @default(true)
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
@@ -128,7 +134,8 @@ model Location {
   reservations Reservation[]
   timeSlots    TimeSlot[]
   orders       Order[]
-  staffLocationAssignments StaffLocationAssignment[]
+  staffLocationAssignments   StaffLocationAssignment[]
+  courierLocationAssignments CourierLocationAssignment[]
 
   @@index([isActive])
   @@index([type])
@@ -197,6 +204,8 @@ model Reservation {
   @@index([status])
   @@index([paymentStatus])
   @@index([promoCodeId])
+  /// Partial unique (raw SQL): one active booking per table per civil day + sans
+  /// See migration 20260823120000_reservation_active_table_slot_uniq
 }
 
 model PricingRule {
@@ -341,6 +350,85 @@ model CustomerClub {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+// Full customer master (name, optional link to User); addresses and phones are separate
+model Customer {
+  id        String   @id @default(cuid())
+  name      String?
+  userId    String?  @unique // Optional link to User (client)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user      User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+  addresses CustomerAddress[]
+  phones    CustomerPhone[]
+  orders    Order[]
+
+  @@index([userId])
+}
+
+model CustomerAddress {
+  id         String   @id @default(cuid())
+  customerId String
+  label      String?  // e.g. "منزل", "محل کار"
+  address    String
+  latitude   Float?
+  longitude  Float?
+  phone      String?
+  isDefault  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+}
+
+model CustomerPhone {
+  id         String   @id @default(cuid())
+  customerId String
+  phone      String
+  label      String?
+  isDefault  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+}
+
+model Courier {
+  id        String   @id @default(cuid())
+  name      String
+  phone     String?
+  isActive  Boolean  @default(true)
+  userId    String?  @unique // User (role courier) who can log in and see assigned orders
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user                     User?                    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  courierLocationAssignments CourierLocationAssignment[]
+  orders                   Order[]                  // Delivery orders assigned to this courier
+
+  @@index([isActive])
+  @@index([userId])
+}
+
+model CourierLocationAssignment {
+  id         String   @id @default(cuid())
+  courierId  String
+  locationId String
+  assignedAt DateTime @default(now())
+  assignedBy String?   // User ID of admin who assigned
+
+  courier  Courier  @relation(fields: [courierId], references: [id], onDelete: Cascade)
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@unique([courierId, locationId])
+  @@index([courierId])
+  @@index([locationId])
 }
 
 model AppSettings {
@@ -518,6 +606,20 @@ model MenuCategory {
   @@index([sortOrder])
 }
 
+model PriceList {
+  id        String   @id @default(cuid())
+  name      String
+  isDefault Boolean  @default(false)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  menuItemPrices MenuItemPrice[]
+
+  @@index([isDefault])
+  @@index([sortOrder])
+}
+
 model MenuItem {
   id           String   @id @default(cuid())
   categoryId   String
@@ -537,10 +639,27 @@ model MenuItem {
   category MenuCategory   @relation(fields: [categoryId], references: [id], onDelete: Cascade)
   variants MenuItemVariant[]
   orderItems OrderItem[]
+  prices    MenuItemPrice[]
 
   @@index([categoryId])
   @@index([isActive])
   @@index([sortOrder])
+}
+
+model MenuItemPrice {
+  id          String   @id @default(cuid())
+  menuItemId  String
+  priceListId String
+  price       Float
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  menuItem  MenuItem  @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  priceList PriceList @relation(fields: [priceListId], references: [id], onDelete: Cascade)
+
+  @@unique([menuItemId, priceListId])
+  @@index([menuItemId])
+  @@index([priceListId])
 }
 
 model MenuItemVariant {
@@ -560,42 +679,56 @@ model MenuItemVariant {
 }
 
 model Order {
-  id                 String      @id @default(cuid())
-  tableId            String
-  sectionId          String
-  locationId         String
-  status             OrderStatus @default(pending_sms)
-  customerPhone      String?
-  userId             String?     // If logged-in client
-  smsConfirmedAt    DateTime?
-  confirmedByStaffId String?     // For POS orders (no SMS)
-  notes              String?
-  discountAmount     Float       @default(0)
-  discountReason     String?
-  isPriority         Boolean     @default(false)
-  paidAt             DateTime?   // Set when paid at POS (classic checkout)
-  paidByStaffId      String?     // Staff who marked order paid at POS
-  factorNumber       String?     @unique // Set when paid (e.g. F-{orderId.slice(-8)})
-  paymentMethod      String?     // Id or name from PaymentMethod (admin-managed)
-  tipAmount          Float?      // Optional tip at payment
-  tipMethod          String?     // Optional (e.g. نقد, کارت)
-  customerName       String?     // Optional display on factor
-  createdAt          DateTime    @default(now())
-  updatedAt          DateTime    @updatedAt
+  id                    String      @id @default(cuid())
+  orderType             String      @default("dine_in") // "dine_in" | "delivery"
+  tableId               String?     // Required for dine_in, null for delivery
+  sectionId             String
+  locationId            String
+  status                OrderStatus @default(pending_sms)
+  customerPhone         String?
+  customerId            String?     // Optional link to Customer (master)
+  userId                String?     // If logged-in client
+  smsConfirmedAt        DateTime?
+  confirmedByStaffId    String?     // For POS orders (no SMS)
+  notes                 String?
+  discountAmount        Float       @default(0)
+  discountReason        String?
+  isPriority            Boolean     @default(false)
+  paidAt                DateTime?   // Set when paid at POS (classic checkout)
+  paidByStaffId         String?     // Staff who marked order paid at POS
+  factorNumber          String?     @unique // Set when paid (e.g. F-{orderId.slice(-8)})
+  paymentMethod         String?     // Id or name from PaymentMethod (admin-managed)
+  tipAmount             Float?      // Optional tip at payment
+  tipMethod             String?     // Optional (e.g. نقد, کارت)
+  customerName          String?     // Optional display on factor
+  deliveryAddress       String?     // Snapshot for delivery orders
+  deliveryRecipientName String?
+  deliveryPhone         String?
+  deliveryAddressId     String?     // Optional FK to CustomerAddress (reference)
+  courierId             String?     // Assigned courier (delivery orders)
+  deliveryStatus        String?     // assigned | picked_up | on_the_way | delivered
+  createdAt             DateTime    @default(now())
+  updatedAt             DateTime    @updatedAt
 
-  table           Table    @relation(fields: [tableId], references: [id], onDelete: Cascade)
+  table           Table?   @relation(fields: [tableId], references: [id], onDelete: Cascade)
   section         Section  @relation(fields: [sectionId], references: [id], onDelete: Cascade)
   location        Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  customer        Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  courier         Courier? @relation(fields: [courierId], references: [id], onDelete: SetNull)
   items           OrderItem[]
   confirmedByStaff User?   @relation("ConfirmedByStaff", fields: [confirmedByStaffId], references: [id], onDelete: SetNull)
   paidByStaff     User?   @relation("PaidByStaff", fields: [paidByStaffId], references: [id], onDelete: SetNull)
   confirmationCode OrderConfirmationCode?
+  auditLogs       OrderAuditLog[]
 
   @@index([tableId])
   @@index([sectionId])
   @@index([locationId])
   @@index([status])
   @@index([createdAt])
+  @@index([customerId])
+  @@index([courierId])
+  @@index([orderType])
 }
 
 model OrderItem {
@@ -632,4 +765,20 @@ model OrderConfirmationCode {
 
   @@index([orderId, phone, code])
   @@index([expiresAt])
+}
+
+model OrderAuditLog {
+  id             String   @id @default(cuid())
+  orderId        String
+  factorNumber   String?
+  action         String   // e.g. "paid", "created", "updated"
+  payload        Json?    // before/after or details
+  performedById  String?
+  performedAt    DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@index([factorNumber])
+  @@index([performedAt])
 }

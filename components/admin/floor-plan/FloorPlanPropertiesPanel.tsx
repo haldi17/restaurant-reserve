@@ -14,6 +14,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { useQuery } from "@tanstack/react-query"
 import axios from "axios"
 // Color picker - using simple input for now, can be enhanced later
@@ -292,17 +299,21 @@ export function FloorPlanPropertiesPanel({
           </div>
           <div className="space-y-2">
             <Label className="text-slate-300 font-medium text-sm">نوع میز</Label>
-            <select
+            <Select
               value={element.tableType || "round"}
-              onChange={(e) =>
-                handleUpdate("tableType", e.target.value as "round" | "square" | "rectangular")
+              onValueChange={(v) =>
+                handleUpdate("tableType", v as "round" | "square" | "rectangular")
               }
-              className="w-full rounded-xl border-2 border-slate-600/50 bg-slate-800/50 px-4 py-2.5 text-slate-100 focus:outline-none focus:border-bronze-500/50 font-medium"
             >
-              <option value="round">گرد</option>
-              <option value="square">مربع</option>
-              <option value="rectangular">مستطیل</option>
-            </select>
+              <SelectTrigger className="w-full rounded-xl border-2 border-slate-600/50 bg-slate-800/50 text-slate-100">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="round">گرد</SelectItem>
+                <SelectItem value="square">مربع</SelectItem>
+                <SelectItem value="rectangular">مستطیل</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
           <div className="pt-2 border-t border-slate-600/40">
             <Link
@@ -347,18 +358,22 @@ export function FloorPlanPropertiesPanel({
         <div className="space-y-3">
           <div className="space-y-2">
             <Label className="text-slate-300 font-medium text-sm">لینک به بخش</Label>
-            <select
-              value={element.sectionId || ""}
-              onChange={(e) => handleUpdate("sectionId", e.target.value || undefined)}
-              className="w-full rounded-xl border-2 border-slate-600/50 bg-slate-800/50 px-4 py-2.5 text-slate-100 focus:outline-none focus:border-bronze-500/50 font-medium"
+            <Select
+              value={element.sectionId || "none"}
+              onValueChange={(v) => handleUpdate("sectionId", v === "none" ? undefined : v)}
             >
-              <option value="">بدون لینک</option>
-              {sections.map((section) => (
-                <option key={section.id} value={section.id}>
-                  بخش {section.name}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger className="w-full rounded-xl border-2 border-slate-600/50 bg-slate-800/50 text-slate-100">
+                <SelectValue placeholder="بدون لینک" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">بدون لینک</SelectItem>
+                {sections.map((section) => (
+                  <SelectItem key={section.id} value={section.id}>
+                    بخش {section.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             <p className="text-xs text-slate-500">با لینک به بخش، این عنصر در رزروها قابل انتخاب است</p>
           </div>
 
@@ -470,17 +485,18 @@ export function FloorPlanPropertiesPanel({
       {/* Layer */}
       <div className="space-y-2">
         <Label className="text-slate-300 font-medium text-sm">لایه</Label>
-        <select
-          value={element.layerId}
-          onChange={(e) => handleUpdate("layerId", e.target.value)}
-          className="w-full rounded-xl border-2 border-slate-600/50 bg-slate-800/50 px-4 py-2.5 text-slate-100 focus:outline-none focus:border-bronze-500/50 font-medium"
-        >
-          {data.layers.map((layer) => (
-            <option key={layer.id} value={layer.id}>
-              {layer.name}
-            </option>
-          ))}
-        </select>
+        <Select value={element.layerId} onValueChange={(v) => handleUpdate("layerId", v)}>
+          <SelectTrigger className="w-full rounded-xl border-2 border-slate-600/50 bg-slate-800/50 text-slate-100">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {data.layers.map((layer) => (
+              <SelectItem key={layer.id} value={layer.id}>
+                {layer.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
 
       {/* Opacity */}

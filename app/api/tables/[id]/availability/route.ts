@@ -2,6 +2,11 @@ import { NextRequest, NextResponse } from "next/server"
 import { getAuthToken } from "@/lib/auth/middleware"
 import { verifyToken } from "@/lib/auth/jwt"
 import { prisma } from "@/lib/db/prisma"
+import {
+  dayBounds,
+  OCCUPYING_RESERVATION_STATUSES,
+} from "@/lib/reservations/occupancy"
+import { DEFAULT_VENUE_TIME_ZONE } from "@/lib/dates"
 
 // GET /api/tables/[id]/availability?date=xxx&sans=xxx
 export async function GET(
@@ -31,18 +36,14 @@ export async function GET(
       )
     }
 
-    const date = new Date(dateParam)
-    
-    // Create date boundaries without mutating the original date
-    const startOfDay = new Date(date)
-    startOfDay.setHours(0, 0, 0, 0)
-    const endOfDay = new Date(date)
-    endOfDay.setHours(23, 59, 59, 999)
-
     const table = await prisma.table.findUnique({
       where: { id },
       include: {
-        section: true,
+        section: {
+          include: {
+            location: { select: { timeZone: true } },
+          },
+        },
       },
     })
 
@@ -52,6 +53,10 @@ export async function GET(
         { status: 404 }
       )
     }
+
+    const timeZone =
+      table.section?.location?.timeZone || DEFAULT_VENUE_TIME_ZONE
+    const { startOfDay, endOfDay } = dayBounds(dateParam, timeZone)
 
     // Check if table is active
     if (!table.isActive) {
@@ -71,7 +76,7 @@ export async function GET(
         },
         sans,
         status: {
-          in: ["pending", "confirmed"],
+          in: OCCUPYING_RESERVATION_STATUSES,
         },
       },
       include: {

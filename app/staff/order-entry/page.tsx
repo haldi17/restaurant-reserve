@@ -10,6 +10,13 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { Badge } from "@/components/ui/badge"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import toast from "react-hot-toast"
 import { Plus, Minus, Trash2, ShoppingCart, UtensilsCrossed, Table2, Sparkles, ChevronLeft } from "lucide-react"
 import { cn } from "@/lib/utils/cn"
@@ -36,6 +43,7 @@ export default function StaffOrderEntryPage() {
   const [isPriority, setIsPriority] = useState(false)
   const [activeCategoryId, setActiveCategoryId] = useState<string | null>(null)
   const [menuSearch, setMenuSearch] = useState("")
+  const [priceListId, setPriceListId] = useState<string>("")
 
   const { data: tablesData, isLoading: isLoadingTables } = useQuery({
     queryKey: ["pos", "tables"],
@@ -57,10 +65,21 @@ export default function StaffOrderEntryPage() {
     refetchOnWindowFocus: true,
   })
 
-  const { data: menuData, isLoading: isLoadingMenu } = useQuery({
-    queryKey: ["public", "menu"],
+  const { data: priceListsData } = useQuery({
+    queryKey: ["admin", "price-lists"],
     queryFn: async () => {
-      const res = await axios.get("/api/menu")
+      const res = await axios.get("/api/admin/price-lists", { withCredentials: true })
+      return res.data.priceLists ?? []
+    },
+  })
+  const priceLists = priceListsData ?? []
+  const defaultPriceListId = priceLists.find((p: { isDefault: boolean }) => p.isDefault)?.id ?? priceLists[0]?.id ?? ""
+
+  const { data: menuData, isLoading: isLoadingMenu } = useQuery({
+    queryKey: ["public", "menu", priceListId || "default"],
+    queryFn: async () => {
+      const url = priceListId ? `/api/menu?priceListId=${encodeURIComponent(priceListId)}` : "/api/menu"
+      const res = await axios.get(url)
       return res.data.categories ?? []
     },
   })
@@ -130,6 +149,10 @@ export default function StaffOrderEntryPage() {
         i.description?.toLowerCase().includes(q)
     )
   }, [activeCategory, menuSearch])
+
+  useEffect(() => {
+    if (defaultPriceListId && !priceListId) setPriceListId(defaultPriceListId)
+  }, [defaultPriceListId, priceListId])
 
   useEffect(() => {
     if (categories.length > 0 && !activeCategoryId) setActiveCategoryId(categories[0].id)
@@ -269,6 +292,22 @@ export default function StaffOrderEntryPage() {
           <div className="flex-1 min-h-0 flex flex-col rounded-2xl border border-slate-700/50 bg-slate-800/30 overflow-hidden shadow-elevation-4">
             {/* Category tabs + search */}
             <div className="shrink-0 border-b border-slate-700/50 bg-slate-800/50 p-3 space-y-3">
+              {priceLists.length > 0 && (
+                <div className="flex items-center gap-2">
+                  <span className="text-slate-500 text-sm">لیست قیمت:</span>
+                  <Select value={priceListId || "default"} onValueChange={(v) => setPriceListId(v === "default" ? "" : v)}>
+                    <SelectTrigger className="w-[160px] h-9 bg-slate-700/50 border-slate-600 text-slate-200 text-sm">
+                      <SelectValue placeholder="پیش‌فرض" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="default">قیمت پایه</SelectItem>
+                      {priceLists.map((pl: { id: string; name: string }) => (
+                        <SelectItem key={pl.id} value={pl.id}>{pl.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
               <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-thin" ref={categoryScrollRef}>
                 {categories.map((cat: any) => (
                   <button

@@ -32,6 +32,7 @@ const queryKeyCategories = ["admin", "menu", "categories"] as const
 const queryKeyItems = ["admin", "menu", "items"] as const
 const queryKeyStations = ["admin", "kitchen-stations"] as const
 const queryKeyBadges = ["admin", "badges"] as const
+const queryKeyPriceLists = ["admin", "price-lists"] as const
 
 export default function AdminMenuItemsPage() {
   const queryClient = useQueryClient()
@@ -48,6 +49,7 @@ export default function AdminMenuItemsPage() {
     badge: "",
     kitchenStation: "",
     isActive: true,
+    priceOverrides: {} as Record<string, number>,
   })
   const [variantForm, setVariantForm] = useState({ name: "", priceModifier: 0 })
   const [addStationOpen, setAddStationOpen] = useState(false)
@@ -83,11 +85,19 @@ export default function AdminMenuItemsPage() {
       return res.data.badges ?? []
     },
   })
+  const { data: priceListsData } = useQuery({
+    queryKey: queryKeyPriceLists,
+    queryFn: async () => {
+      const res = await axios.get("/api/admin/price-lists")
+      return res.data.priceLists ?? []
+    },
+  })
 
   const categories = categoriesData ?? []
   const items = itemsData ?? []
   const kitchenStations = stationsData ?? []
   const menuBadges = badgesData ?? []
+  const priceLists = priceListsData ?? []
   const isLoading = isLoadingCategories || isLoadingItems
 
   const createStationFromItemMutation = useMutation({
@@ -121,7 +131,7 @@ export default function AdminMenuItemsPage() {
 
   const createItemMutation = useMutation({
     mutationFn: async (data: typeof itemForm) => {
-      const res = await axios.post("/api/admin/menu/items", {
+      const payload: Record<string, unknown> = {
         categoryId: data.categoryId,
         name: data.name.trim(),
         description: data.description.trim() || null,
@@ -131,13 +141,17 @@ export default function AdminMenuItemsPage() {
         badge: data.badge.trim() || null,
         kitchenStation: data.kitchenStation.trim() || null,
         isActive: data.isActive,
-      })
+      }
+      if (data.priceOverrides && Object.keys(data.priceOverrides).length > 0) {
+        payload.priceOverrides = data.priceOverrides
+      }
+      const res = await axios.post("/api/admin/menu/items", payload)
       return res.data
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [...queryKeyItems] })
       setItemModal(null)
-      setItemForm({ categoryId: "", name: "", description: "", imageUrl: "", price: 0, originalPrice: "", badge: "", kitchenStation: "", isActive: true })
+      setItemForm({ categoryId: "", name: "", description: "", imageUrl: "", price: 0, originalPrice: "", badge: "", kitchenStation: "", isActive: true, priceOverrides: {} })
       toast.success("آیتم اضافه شد")
     },
     onError: (e: any) => toast.error(e.response?.data?.error || "خطا"),
@@ -145,7 +159,7 @@ export default function AdminMenuItemsPage() {
 
   const updateItemMutation = useMutation({
     mutationFn: async ({ id, data }: { id: string; data: typeof itemForm }) => {
-      const res = await axios.patch(`/api/admin/menu/items/${id}`, {
+      const payload: Record<string, unknown> = {
         name: data.name.trim(),
         description: data.description.trim() || null,
         imageUrl: data.imageUrl.trim() || null,
@@ -154,7 +168,10 @@ export default function AdminMenuItemsPage() {
         badge: data.badge.trim() || null,
         kitchenStation: data.kitchenStation.trim() || null,
         isActive: data.isActive,
-      })
+      }
+      // Always send priceOverrides on edit so clearing overrides can sync-delete DB rows
+      payload.priceOverrides = data.priceOverrides || {}
+      const res = await axios.patch(`/api/admin/menu/items/${id}`, payload)
       return res.data
     },
     onSuccess: () => {
@@ -244,7 +261,7 @@ export default function AdminMenuItemsPage() {
           <CardTitle className="text-slate-100">آیتم‌های منو</CardTitle>
           <Button size="sm" onClick={() => {
             setEditingItem(null)
-            setItemForm({ categoryId: categories[0]?.id ?? "", name: "", description: "", imageUrl: "", price: 0, originalPrice: "", badge: "", kitchenStation: "", isActive: true })
+            setItemForm({ categoryId: categories[0]?.id ?? "", name: "", description: "", imageUrl: "", price: 0, originalPrice: "", badge: "", kitchenStation: "", isActive: true, priceOverrides: {} })
             setItemModal("create")
           }} disabled={categories.length === 0}>
             <Plus className="w-4 h-4 ml-1" /> افزودن آیتم
@@ -299,6 +316,12 @@ export default function AdminMenuItemsPage() {
                         </Button>
                         <Button size="sm" variant="ghost" onClick={() => {
                           setEditingItem(item)
+                          const overrides: Record<string, number> = {}
+                          if (item.prices && Array.isArray(item.prices)) {
+                            for (const p of item.prices) {
+                              if (p.priceList?.id) overrides[p.priceList.id] = p.price
+                            }
+                          }
                           setItemForm({
                             categoryId: item.categoryId,
                             name: item.name,
@@ -309,6 +332,7 @@ export default function AdminMenuItemsPage() {
                             badge: item.badge ?? "",
                             kitchenStation: item.kitchenStation ?? "",
                             isActive: item.isActive,
+                            priceOverrides: overrides,
                           })
                           setItemModal("edit")
                         }}>
@@ -357,7 +381,7 @@ export default function AdminMenuItemsPage() {
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <Label>قیمت (تومان)</Label>
+                <Label>قیمت پایه (تومان)</Label>
                 <Input
                   type="text"
                   value={formatNumberWithSeparator(itemForm.price || "")}
@@ -383,6 +407,36 @@ export default function AdminMenuItemsPage() {
                 />
               </div>
             </div>
+            {priceLists.length > 0 && (
+              <div>
+                <Label className="mb-2 block">قیمت به ازای هر لیست فروش (اختیاری)</Label>
+                <p className="text-xs text-slate-500 mb-2">خالی = استفاده از قیمت پایه</p>
+                <div className="space-y-2">
+                  {priceLists.map((pl: { id: string; name: string }) => (
+                    <div key={pl.id} className="flex items-center gap-2">
+                      <span className="text-slate-400 w-32 shrink-0">{pl.name}</span>
+                      <Input
+                        type="text"
+                        value={formatNumberWithSeparator((itemForm.priceOverrides || {})[pl.id] ?? "")}
+                        onChange={(e) => {
+                          const cleaned = parseFormattedNumber(e.target.value)
+                          const num = cleaned === "" ? undefined : Number(cleaned)
+                          setItemForm((f) => {
+                            const next = { ...(f.priceOverrides || {}) }
+                            if (num !== undefined && !Number.isNaN(num)) next[pl.id] = num
+                            else delete next[pl.id]
+                            return { ...f, priceOverrides: next }
+                          })
+                        }}
+                        placeholder="همان قیمت پایه"
+                        className="flex-1 bg-dark-900 border-slate-600"
+                      />
+                      <span className="text-slate-500 text-sm">تومان</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
             <div>
               <ImageUpload
                 label="تصویر آیتم (اختیاری)"

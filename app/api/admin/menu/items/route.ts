@@ -4,7 +4,7 @@ import { verifyToken } from "@/lib/auth/jwt"
 import { prisma } from "@/lib/db/prisma"
 import { z } from "zod"
 import { getIO } from "@/lib/websocket/server"
-import { emitAdminMenuInvalidations } from "@/lib/websocket/invalidation"
+import { emitQueryInvalidation } from "@/lib/websocket/invalidation"
 
 const createItemSchema = z.object({
   categoryId: z.string().min(1, "دسته الزامی است"),
@@ -25,6 +25,7 @@ const createItemSchema = z.object({
   isActive: z.boolean().optional(),
   kitchenStation: z.string().optional().nullable(),
   dietaryTags: z.array(z.string()).optional().nullable(),
+  priceOverrides: z.record(z.string(), z.number().min(0)).optional(),
 })
 
 export async function GET(request: NextRequest) {
@@ -55,6 +56,7 @@ export async function GET(request: NextRequest) {
       include: {
         category: { select: { id: true, name: true } },
         variants: { orderBy: { sortOrder: "asc" } },
+        prices: { include: { priceList: { select: { id: true, name: true } } } },
       },
     })
     return NextResponse.json({ items })
@@ -77,32 +79,61 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "اطلاعات نامعتبر", details: parsed.error.flatten() }, { status: 400 })
     }
     const data = parsed.data
+    const { priceOverrides, ...itemData } = data
     const maxOrder = await prisma.menuItem.aggregate({
-      where: { categoryId: data.categoryId },
+      where: { categoryId: itemData.categoryId },
       _max: { sortOrder: true },
     })
-    const sortOrder = data.sortOrder ?? (maxOrder._max.sortOrder ?? 0) + 1
+    const sortOrder = itemData.sortOrder ?? (maxOrder._max.sortOrder ?? 0) + 1
     const item = await prisma.menuItem.create({
       data: {
-        categoryId: data.categoryId,
-        name: data.name.trim(),
-        description: data.description?.trim() || null,
-        imageUrl: data.imageUrl && data.imageUrl !== "" ? data.imageUrl : null,
-        price: data.price,
-        originalPrice: data.originalPrice ?? null,
-        badge: data.badge?.trim() || null,
+        categoryId: itemData.categoryId,
+        name: itemData.name.trim(),
+        description: itemData.description?.trim() || null,
+        imageUrl: itemData.imageUrl && itemData.imageUrl !== "" ? itemData.imageUrl : null,
+        price: itemData.price,
+        originalPrice: itemData.originalPrice ?? null,
+        badge: itemData.badge?.trim() || null,
         sortOrder,
-        isActive: data.isActive ?? true,
-        kitchenStation: data.kitchenStation?.trim() || null,
-        dietaryTags: data.dietaryTags ?? null,
+        isActive: itemData.isActive ?? true,
+        kitchenStation: itemData.kitchenStation?.trim() || null,
+        dietaryTags: itemData.dietaryTags ?? null,
       },
       include: {
         category: { select: { id: true, name: true } },
         variants: { orderBy: { sortOrder: "asc" } },
+        prices: { include: { priceList: { select: { id: true, name: true } } } },
       },
     })
-    emitAdminMenuInvalidations(getIO())
-    return NextResponse.json({ item })
+
+    if (priceOverrides && typeof priceOverrides === "object") {
+      for (const [priceListId, price] of Object.entries(priceOverrides)) {
+        await prisma.menuItemPrice.upsert({
+          where: {
+            menuItemId_priceListId: { menuItemId: item.id, priceListId },
+          },
+          create: { menuItemId: item.id, priceListId, price },
+          update: { price },
+        })
+      }
+    }
+
+    const itemWithPrices = await prisma.menuItem.findUnique({
+      where: { id: item.id },
+      include: {
+        category: { select: { id: true, name: true } },
+        variants: { orderBy: { sortOrder: "asc" } },
+        prices: { include: { priceList: { select: { id: true, name: true } } } },
+      },
+    })
+
+    const io = getIO()
+    emitQueryInvalidation(io, ["admin"], ["admin", "price-lists"])
+    emitQueryInvalidation(io, ["admin"], ["admin", "menu", "categories"])
+    emitQueryInvalidation(io, ["admin"], ["admin", "menu", "items"])
+    emitQueryInvalidation(io, ["pos", "staff"], ["admin", "price-lists"])
+    emitQueryInvalidation(io, ["broadcast"], ["menu"], { broadcast: true })
+    return NextResponse.json({ item: itemWithPrices ?? item })
   } catch (error: any) {
     console.error("[POST /api/admin/menu/items]", error)
     return NextResponse.json({ error: error?.message || "خطای سرور" }, { status: 500 })

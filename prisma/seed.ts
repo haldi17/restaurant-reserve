@@ -515,6 +515,43 @@ async function main() {
 
   console.log("✅ Staff, kitchen, and POS users created (password: 123456)")
 
+  // Create sample couriers and assign to default location
+  const couriersSeed = [
+    { name: "پیک نمونه ۱", phone: "09144444441" },
+    { name: "پیک نمونه ۲", phone: "09144444442" },
+    { name: "پیک نمونه ۳", phone: "09144444443" },
+  ]
+  const createdCouriers = []
+  for (const c of couriersSeed) {
+    let courier = await prisma.courier.findFirst({ where: { phone: c.phone } })
+    if (!courier) {
+      courier = await prisma.courier.create({
+        data: { name: c.name, phone: c.phone, isActive: true },
+      })
+    } else {
+      courier = await prisma.courier.update({
+        where: { id: courier.id },
+        data: { name: c.name, isActive: true },
+      })
+    }
+    createdCouriers.push(courier)
+    await prisma.courierLocationAssignment.upsert({
+      where: {
+        courierId_locationId: {
+          courierId: courier.id,
+          locationId: defaultLocation.id,
+        },
+      },
+      update: {},
+      create: {
+        courierId: courier.id,
+        locationId: defaultLocation.id,
+        assignedBy: adminUser.id,
+      },
+    })
+  }
+  console.log(`✅ Created ${createdCouriers.length} couriers and assigned to location: ${defaultLocation.name}`)
+
   console.log("\n🎉 Seed data created successfully")
   console.log(`\n✅ Admin user:`)
   console.log(`   Phone: ${adminUser.phone}`)
@@ -530,6 +567,7 @@ async function main() {
   console.log(`\n✅ POS user:`)
   console.log(`   Phone: ${posUser.phone}`)
   console.log(`   Name: ${posUser.name}`)
+  console.log(`\n✅ Couriers: ${createdCouriers.length} (assigned to ${defaultLocation.name})`)
   console.log(`\n🔑 Password for all: ${SEED_PASSWORD}`)
   console.log(`   Admin: ${adminUser.phone} | Staff: ${staffUser.phone} | Kitchen: ${kitchenPhone} | POS: ${posPhone}`)
   console.log(`   Then access: http://localhost:3000/admin`)

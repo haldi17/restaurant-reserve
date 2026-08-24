@@ -21,13 +21,23 @@ function requireAdmin(request: NextRequest) {
   return { payload }
 }
 
+const STAFF_ROLES = ["staff", "pos", "kitchen"] as const
+type StaffRole = (typeof STAFF_ROLES)[number]
+
 export async function GET(request: NextRequest) {
   const auth = requireAdmin(request)
   if (auth.error) return auth.error
 
   try {
+    const { searchParams } = new URL(request.url)
+    const roleParam = searchParams.get("role")?.toLowerCase()
+    const roleFilter: StaffRole | null =
+      roleParam && STAFF_ROLES.includes(roleParam as StaffRole) ? (roleParam as StaffRole) : null
+
     const staff = await prisma.user.findMany({
-      where: { role: { in: ["staff", "pos", "kitchen"] } },
+      where: {
+        role: roleFilter ? roleFilter : { in: STAFF_ROLES },
+      },
       select: {
         id: true,
         phone: true,

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useMemo } from "react"
+import { Suspense, useState, useMemo } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { useSearchParams } from "next/navigation"
 import axios from "axios"
@@ -18,7 +18,7 @@ import toast from "react-hot-toast"
 
 type ViewMode = "table" | "cards"
 
-export default function AdminReservationsPage() {
+function AdminReservationsPageInner() {
   const searchParams = useSearchParams()
   const userIdFilter = searchParams.get("userId") || undefined
   const { isConnected } = useWebSocket()
@@ -192,5 +192,13 @@ export default function AdminReservationsPage() {
         </CardContent>
       </Card>
     </div>
+  )
+}
+
+export default function AdminReservationsPage() {
+  return (
+    <Suspense fallback={<div className="p-6 text-slate-400">در حال بارگذاری...</div>}>
+      <AdminReservationsPageInner />
+    </Suspense>
   )
 }

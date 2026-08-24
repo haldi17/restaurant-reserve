@@ -130,3 +130,83 @@ export function emitAdminSectionsInvalidations(io: SocketIOServer | null | undef
   emitToRooms(socketIO, ["admin"], ["sections"])
   emitToRooms(socketIO, ["admin", "staff"], ["section-floor-plan"])
 }
+
+/** Admin: payment methods (admin panel + POS use these). */
+export function emitAdminPaymentMethodsInvalidations(io: SocketIOServer | null | undefined) {
+  const socketIO = io ?? getIO()
+  if (!socketIO) return
+  emitToRooms(socketIO, ["admin"], ["admin", "payment-methods"])
+  emitToRooms(socketIO, ["pos"], ["pos", "payment-methods"])
+}
+
+/** Admin app settings (admin panel + kitchen KDS settings). */
+export function emitAdminSettingsInvalidations(io: SocketIOServer | null | undefined) {
+  const socketIO = io ?? getIO()
+  if (!socketIO) return
+  emitToRooms(socketIO, ["admin"], ["admin", "settings"])
+  emitToRooms(socketIO, ["kitchen"], ["kitchen", "settings"])
+}
+
+/** Admin: events list (admin events page). */
+export function emitAdminEventsInvalidations(io: SocketIOServer | null | undefined): void {
+  const socketIO = io ?? getIO()
+  if (!socketIO) return
+  emitToRooms(socketIO, ["admin"], ["admin", "events"])
+}
+
+/**
+ * Admin: price lists and menu (categories, items, variants).
+ * Invalidate admin + pos + staff so menu/price-lists refresh.
+ */
+export function emitAdminMenuInvalidations(
+  io: SocketIOServer | null | undefined
+): void {
+  const socketIO = io ?? getIO()
+  if (!socketIO) return
+  emitToRooms(socketIO, ["admin"], ["admin", "price-lists"])
+  emitToRooms(socketIO, ["admin"], ["admin", "menu", "categories"])
+  emitToRooms(socketIO, ["admin"], ["admin", "menu", "items"])
+  emitToRooms(socketIO, ["pos", "staff"], ["admin", "price-lists"])
+  emitToRooms(socketIO, ["broadcast"], ["menu"], { broadcast: true })
+}
+
+/** Admin: time slots (reservation sansas). */
+export function emitAdminTimeSlotsInvalidations(io: SocketIOServer | null | undefined): void {
+  const socketIO = io ?? getIO()
+  if (!socketIO) return
+  emitToRooms(socketIO, ["admin"], ["admin", "time-slots"])
+  emitToRooms(socketIO, ["admin"], ["time-slots"])
+  emitToRooms(socketIO, ["admin"], ["admin", "sections"])
+  emitToRooms(socketIO, ["admin"], ["admin", "section-closures"])
+}
+
+/** Admin: kitchen stations (KDS). */
+export function emitAdminKitchenStationsInvalidations(io: SocketIOServer | null | undefined): void {
+  const socketIO = io ?? getIO()
+  if (!socketIO) return
+  emitToRooms(socketIO, ["admin"], ["admin", "kitchen-stations"])
+  emitToRooms(socketIO, ["kitchen"], ["kitchen", "stations"])
+}
+
+/** Admin: pricing rules. */
+export function emitAdminPricingInvalidations(io: SocketIOServer | null | undefined): void {
+  const socketIO = io ?? getIO()
+  if (!socketIO) return
+  emitToRooms(socketIO, ["admin"], ["admin", "pricing-rules"])
+  emitToRooms(socketIO, ["admin"], ["pricing", "rules"])
+}
+
+/** Admin: promo codes. */
+export function emitAdminPromoCodesInvalidations(io: SocketIOServer | null | undefined): void {
+  const socketIO = io ?? getIO()
+  if (!socketIO) return
+  emitToRooms(socketIO, ["admin"], ["admin", "promo-codes"])
+}
+
+/** Admin: tables (and POS/staff table list). */
+export function emitAdminTablesInvalidations(io: SocketIOServer | null | undefined): void {
+  const socketIO = io ?? getIO()
+  if (!socketIO) return
+  emitToRooms(socketIO, ["admin"], ["admin", "tables"])
+  emitToRooms(socketIO, ["staff", "admin", "pos"], ["pos", "tables"])
+}

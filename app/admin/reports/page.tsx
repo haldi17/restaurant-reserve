@@ -6,10 +6,14 @@ import axios from "axios"
 import Link from "next/link"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { format } from "date-fns-jalali"
 import { faIR } from "date-fns-jalali/locale"
 
+type ReportTab = "reservations" | "sales" | "detail" | "audit"
+
 export default function AdminReportsPage() {
+  const [reportTab, setReportTab] = useState<ReportTab>("reservations")
   const [dateFrom, setDateFrom] = useState(() => {
     const d = new Date()
     d.setDate(d.getDate() - 30)
@@ -18,6 +22,8 @@ export default function AdminReportsPage() {
   const [dateTo, setDateTo] = useState(() =>
     new Date().toISOString().slice(0, 10)
   )
+  const [groupBy, setGroupBy] = useState<"day" | "month" | "year">("day")
+  const [auditFactorNumber, setAuditFactorNumber] = useState("")
 
   const { data: stats } = useQuery({
     queryKey: ["admin", "stats"],
@@ -43,6 +49,40 @@ export default function AdminReportsPage() {
       )
       return res.data
     },
+    enabled: reportTab === "reservations",
+  })
+
+  const { data: salesReport, isLoading: salesLoading } = useQuery({
+    queryKey: ["admin", "reports", "sales", dateFrom, dateTo, groupBy],
+    queryFn: async () => {
+      const res = await axios.get(
+        `/api/admin/reports/sales?dateFrom=${encodeURIComponent(dateFrom)}&dateTo=${encodeURIComponent(dateTo)}&groupBy=${groupBy}`
+      )
+      return res.data
+    },
+    enabled: reportTab === "sales",
+  })
+
+  const { data: detailReport, isLoading: detailLoading } = useQuery({
+    queryKey: ["admin", "reports", "sales", "detail", dateFrom, dateTo, groupBy],
+    queryFn: async () => {
+      const res = await axios.get(
+        `/api/admin/reports/sales/detail?dateFrom=${encodeURIComponent(dateFrom)}&dateTo=${encodeURIComponent(dateTo)}&groupBy=${groupBy}`
+      )
+      return res.data
+    },
+    enabled: reportTab === "detail",
+  })
+
+  const { data: auditData, isLoading: auditLoading } = useQuery({
+    queryKey: ["admin", "reports", "audit", dateFrom, dateTo, auditFactorNumber],
+    queryFn: async () => {
+      const params = new URLSearchParams({ dateFrom, dateTo })
+      if (auditFactorNumber.trim()) params.set("factorNumber", auditFactorNumber.trim())
+      const res = await axios.get(`/api/admin/reports/audit?${params}`)
+      return res.data
+    },
+    enabled: reportTab === "audit",
   })
 
   const ops = stats?.operations ?? {}
@@ -51,7 +91,13 @@ export default function AdminReportsPage() {
   const users = stats?.users ?? {}
   const promos = stats?.promos ?? {}
 
-  if (isLoading) {
+  const isLoadingAny =
+    (reportTab === "reservations" && isLoading) ||
+    (reportTab === "sales" && salesLoading) ||
+    (reportTab === "detail" && detailLoading) ||
+    (reportTab === "audit" && auditLoading)
+
+  if (reportTab === "reservations" && isLoading && !report) {
     return (
       <div className="flex items-center justify-center min-h-[300px]">
         <div className="text-slate-400">در حال بارگذاری گزارش...</div>
@@ -133,7 +179,7 @@ export default function AdminReportsPage() {
         <CardHeader>
           <CardTitle className="text-slate-100">بازه زمانی گزارش</CardTitle>
         </CardHeader>
-        <CardContent className="flex flex-wrap gap-4">
+        <CardContent className="flex flex-wrap items-end gap-4">
           <div>
             <label className="block text-sm text-slate-400 mb-1">از تاریخ</label>
             <input
@@ -152,16 +198,56 @@ export default function AdminReportsPage() {
               className="rounded-lg border border-slate-600 bg-dark-200 px-3 py-2 text-slate-100"
             />
           </div>
+          {(reportTab === "sales" || reportTab === "detail") && (
+            <div>
+              <label className="block text-sm text-slate-400 mb-1">گروه‌بندی</label>
+              <select
+                value={groupBy}
+                onChange={(e) => setGroupBy(e.target.value as "day" | "month" | "year")}
+                className="rounded-lg border border-slate-600 bg-dark-200 px-3 py-2 text-slate-100"
+              >
+                <option value="day">روز</option>
+                <option value="month">ماه</option>
+                <option value="year">سال</option>
+              </select>
+            </div>
+          )}
+          {reportTab === "audit" && (
+            <div>
+              <label className="block text-sm text-slate-400 mb-1">شماره فاکتور (اختیاری)</label>
+              <input
+                type="text"
+                value={auditFactorNumber}
+                onChange={(e) => setAuditFactorNumber(e.target.value)}
+                placeholder="F-xxxxx"
+                className="rounded-lg border border-slate-600 bg-dark-200 px-3 py-2 text-slate-100 w-32"
+              />
+            </div>
+          )}
+          <div className="flex gap-2 flex-wrap">
+            <Button variant={reportTab === "reservations" ? "default" : "outline"} size="sm" onClick={() => setReportTab("reservations")}>
+              رزروها
+            </Button>
+            <Button variant={reportTab === "sales" ? "default" : "outline"} size="sm" onClick={() => setReportTab("sales")}>
+              فروش و صندوق
+            </Button>
+            <Button variant={reportTab === "detail" ? "default" : "outline"} size="sm" onClick={() => setReportTab("detail")}>
+              گزارش کامل فروش
+            </Button>
+            <Button variant={reportTab === "audit" ? "default" : "outline"} size="sm" onClick={() => setReportTab("audit")}>
+              مرور امنیت فاکتور
+            </Button>
+          </div>
         </CardContent>
       </Card>
 
-      {isLoading && (
+      {isLoadingAny && (
         <div className="text-center py-12 text-slate-400">
           در حال بارگذاری گزارش...
         </div>
       )}
 
-      {report && (
+      {reportTab === "reservations" && report && (
         <>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             <Card variant="outlined" className="border-slate-700/50">
@@ -279,6 +365,192 @@ export default function AdminReportsPage() {
             </CardContent>
           </Card>
         </>
+      )}
+
+      {/* فروش و صندوق (POS) */}
+      {reportTab === "sales" && salesReport && (
+        <>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <Card variant="outlined" className="border-slate-700/50">
+              <CardContent className="pt-6">
+                <p className="text-sm text-slate-400">کل فروش (بازه)</p>
+                <p className="text-2xl font-bold text-bronze-400 mt-1">
+                  {(salesReport.totalRevenue ?? 0).toLocaleString()} تومان
+                </p>
+              </CardContent>
+            </Card>
+            <Card variant="outlined" className="border-slate-700/50">
+              <CardContent className="pt-6">
+                <p className="text-sm text-slate-400">تعداد سفارش پرداخت‌شده</p>
+                <p className="text-2xl font-bold text-slate-100 mt-1">
+                  {salesReport.orderCount ?? 0}
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+          <Card variant="outlined" className="border-slate-700/50">
+            <CardHeader>
+              <CardTitle className="text-slate-100">فروش به تفکیک تاریخ</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="overflow-x-auto">
+                <table className="w-full text-right">
+                  <thead>
+                    <tr className="border-b border-slate-700">
+                      <th className="py-2 px-3 text-slate-400 font-medium">تاریخ</th>
+                      <th className="py-2 px-3 text-slate-400 font-medium">تعداد سفارش</th>
+                      <th className="py-2 px-3 text-slate-400 font-medium">درآمد (تومان)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(salesReport.byDate ?? []).map((row: { date: string; revenue: number; count: number }) => (
+                      <tr key={row.date} className="border-b border-slate-800">
+                        <td className="py-2 px-3 text-slate-200">
+                          {groupBy === "year"
+                            ? format(new Date(row.date + "-01-01"), "yyyy", { locale: faIR })
+                            : groupBy === "month"
+                              ? format(new Date(row.date + "-01"), "MMM yyyy", { locale: faIR })
+                              : format(new Date(row.date), "d MMM yyyy", { locale: faIR })}
+                        </td>
+                        <td className="py-2 px-3 text-slate-300">{row.count}</td>
+                        <td className="py-2 px-3 text-bronze-400 font-medium">{row.revenue.toLocaleString()}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </CardContent>
+          </Card>
+          <Card variant="outlined" className="border-slate-700/50">
+            <CardHeader>
+              <CardTitle className="text-slate-100">صندوق به تفکیک صندوقدار</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="overflow-x-auto">
+                <table className="w-full text-right">
+                  <thead>
+                    <tr className="border-b border-slate-700">
+                      <th className="py-2 px-3 text-slate-400 font-medium">صندوقدار</th>
+                      <th className="py-2 px-3 text-slate-400 font-medium">تعداد سفارش</th>
+                      <th className="py-2 px-3 text-slate-400 font-medium">درآمد (تومان)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(salesReport.byCashier ?? []).map((row: { paidByStaffId: string; staffName: string; revenue: number; count: number }) => (
+                      <tr key={row.paidByStaffId} className="border-b border-slate-800">
+                        <td className="py-2 px-3 text-slate-200">{row.staffName}</td>
+                        <td className="py-2 px-3 text-slate-300">{row.count}</td>
+                        <td className="py-2 px-3 text-bronze-400 font-medium">{row.revenue.toLocaleString()}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </CardContent>
+          </Card>
+        </>
+      )}
+
+      {/* گزارش کامل فروش (ریز کالا و مشتری) */}
+      {reportTab === "detail" && detailReport && (
+        <>
+          <Card variant="outlined" className="border-slate-700/50">
+            <CardHeader>
+              <CardTitle className="text-slate-100">فروش به تفکیک کالا (ریز کالا)</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="overflow-x-auto">
+                <table className="w-full text-right">
+                  <thead>
+                    <tr className="border-b border-slate-700">
+                      <th className="py-2 px-3 text-slate-400 font-medium">نام کالا</th>
+                      <th className="py-2 px-3 text-slate-400 font-medium">تعداد فروش</th>
+                      <th className="py-2 px-3 text-slate-400 font-medium">درآمد (تومان)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(detailReport.byItem ?? []).map((row: { menuItemId: string; menuItemName: string; quantitySold: number; revenue: number }) => (
+                      <tr key={row.menuItemId} className="border-b border-slate-800">
+                        <td className="py-2 px-3 text-slate-200">{row.menuItemName}</td>
+                        <td className="py-2 px-3 text-slate-300">{row.quantitySold}</td>
+                        <td className="py-2 px-3 text-bronze-400 font-medium">{row.revenue.toLocaleString()}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </CardContent>
+          </Card>
+          <Card variant="outlined" className="border-slate-700/50">
+            <CardHeader>
+              <CardTitle className="text-slate-100">فروش به تفکیک مشتری</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="overflow-x-auto">
+                <table className="w-full text-right">
+                  <thead>
+                    <tr className="border-b border-slate-700">
+                      <th className="py-2 px-3 text-slate-400 font-medium">مشتری</th>
+                      <th className="py-2 px-3 text-slate-400 font-medium">تعداد سفارش</th>
+                      <th className="py-2 px-3 text-slate-400 font-medium">درآمد (تومان)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(detailReport.byCustomer ?? []).map((row: { customerId: string; customerName: string; orderCount: number; revenue: number }) => (
+                      <tr key={row.customerId} className="border-b border-slate-800">
+                        <td className="py-2 px-3 text-slate-200">{row.customerName}</td>
+                        <td className="py-2 px-3 text-slate-300">{row.orderCount}</td>
+                        <td className="py-2 px-3 text-bronze-400 font-medium">{row.revenue.toLocaleString()}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </CardContent>
+          </Card>
+        </>
+      )}
+
+      {/* مرور امنیت فاکتور */}
+      {reportTab === "audit" && auditData && (
+        <Card variant="outlined" className="border-slate-700/50">
+          <CardHeader>
+            <CardTitle className="text-slate-100">مرور امنیت فاکتور</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="overflow-x-auto">
+              <table className="w-full text-right">
+                <thead>
+                  <tr className="border-b border-slate-700">
+                    <th className="py-2 px-3 text-slate-400 font-medium">تاریخ</th>
+                    <th className="py-2 px-3 text-slate-400 font-medium">شماره فاکتور</th>
+                    <th className="py-2 px-3 text-slate-400 font-medium">عملیات</th>
+                    <th className="py-2 px-3 text-slate-400 font-medium">کاربر</th>
+                    <th className="py-2 px-3 text-slate-400 font-medium">جزئیات</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(auditData.logs ?? []).map((log: { id: string; orderId: string; factorNumber: string | null; action: string; performedByName: string | null; performedAt: string; payload: unknown }) => (
+                    <tr key={log.id} className="border-b border-slate-800">
+                      <td className="py-2 px-3 text-slate-300">
+                        {format(new Date(log.performedAt), "d MMM yyyy HH:mm", { locale: faIR })}
+                      </td>
+                      <td className="py-2 px-3 font-mono text-slate-200">{log.factorNumber ?? "—"}</td>
+                      <td className="py-2 px-3 text-slate-200">{log.action}</td>
+                      <td className="py-2 px-3 text-slate-300">{log.performedByName ?? "—"}</td>
+                      <td className="py-2 px-3 text-slate-400 text-sm max-w-[200px] truncate">
+                        {log.payload ? JSON.stringify(log.payload) : "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {(auditData.logs ?? []).length === 0 && (
+                <p className="text-slate-500 py-6 text-center">وردی در این بازه یافت نشد.</p>
+              )}
+            </div>
+          </CardContent>
+        </Card>
       )}
 
       {/* آخرین رزروها */}

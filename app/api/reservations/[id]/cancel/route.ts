@@ -4,6 +4,11 @@ import { verifyToken } from "@/lib/auth/jwt"
 import { prisma } from "@/lib/db/prisma"
 import { getIO } from "@/lib/websocket/server"
 import { emitReservationInvalidations } from "@/lib/websocket/invalidation"
+import {
+  getVenueTemporalConfig,
+  toCivilDateInZone,
+  zonedDateTimeToUtc,
+} from "@/lib/dates"
 
 export async function POST(
   request: NextRequest,
@@ -25,24 +30,31 @@ export async function POST(
       where: { id },
       include: {
         payment: true,
+        location: { select: { timeZone: true, calendar: true } },
       },
     })
 
     if (!reservation) {
-      return NextResponse.json(
-        { error: "رزرو یافت نشد" },
-        { status: 404 }
-      )
+      return NextResponse.json({ error: "رزرو یافت نشد" }, { status: 404 })
     }
 
-    // Only allow reservation owner (client), admin, or staff to cancel
-    if (reservation.userId !== payload.userId && payload.role !== "admin" && payload.role !== "staff") {
+    if (
+      reservation.userId !== payload.userId &&
+      payload.role !== "admin" &&
+      payload.role !== "staff"
+    ) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    }
+
+    if (reservation.status === "cancelled") {
+      return NextResponse.json(
+        { error: "این رزرو قبلاً لغو شده است" },
+        { status: 400 }
+      )
     }
 
     const isClientCancellingOwn = reservation.userId === payload.userId
 
-    // Cancellation policy (X hours before sans) applies only to clients cancelling their own reservation
     if (isClientCancellingOwn) {
       const cancellationSettings = await prisma.appSettings.findUnique({
         where: { key: "cancellation_hours" },
@@ -54,11 +66,17 @@ export async function POST(
           : typeof rawHours === "string"
             ? parseInt(rawHours, 10)
             : 6
-      const cancellationHoursFinal = Number.isFinite(cancellationHours) ? cancellationHours : 6
+      const cancellationHoursFinal = Number.isFinite(cancellationHours)
+        ? cancellationHours
+        : 6
 
-      const reservationDateTime = new Date(reservation.date)
-      const [sansHour, sansMinute] = reservation.sans.split(":").map(Number)
-      reservationDateTime.setHours(sansHour, sansMinute, 0, 0)
+      const { timeZone } = getVenueTemporalConfig(reservation.location)
+      const civil = toCivilDateInZone(reservation.date, timeZone)
+      const reservationDateTime = zonedDateTimeToUtc(
+        civil,
+        reservation.sans,
+        timeZone
+      )
 
       const now = new Date()
       const hoursUntilReservation =
@@ -74,7 +92,6 @@ export async function POST(
       }
     }
 
-    // Update reservation status
     const cancelledReservation = await prisma.reservation.update({
       where: { id },
       data: {
@@ -92,29 +109,28 @@ export async function POST(
       },
     })
 
-    // Update payment status if paid (refund logic can be added here)
-    if (reservation.payment && reservation.payment.status === "paid") {
+    if (cancelledReservation.payment?.status === "paid") {
       await prisma.payment.update({
-        where: { id: reservation.payment.id },
+        where: { id: cancelledReservation.payment.id },
         data: {
           status: "refunded",
         },
       })
     }
 
-    // Emit WebSocket event for query invalidation
-    const io = getIO()
-    emitReservationInvalidations(io, cancelledReservation.sectionId)
+    try {
+      const io = getIO()
+      emitReservationInvalidations(io, cancelledReservation.sectionId)
+    } catch {
+      // ignore
+    }
 
     return NextResponse.json({
-      success: true,
+      reservation: cancelledReservation,
       message: "رزرو با موفقیت لغو شد",
     })
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Cancel reservation error:", error)
-    return NextResponse.json(
-      { error: error.message || "خطای سرور" },
-      { status: 500 }
-    )
+    return NextResponse.json({ error: "خطای سرور" }, { status: 500 })
   }
 }

@@ -1,4 +1,10 @@
 import { prisma } from "@/lib/db/prisma"
+import {
+  dayBounds,
+  DbClient,
+  OCCUPYING_RESERVATION_STATUSES,
+} from "@/lib/reservations/occupancy"
+import { DEFAULT_VENUE_TIME_ZONE } from "@/lib/dates"
 
 export interface CapacityCheckResult {
   available: boolean
@@ -8,19 +14,27 @@ export interface CapacityCheckResult {
   minCapacity: number
 }
 
+function client(db?: DbClient): DbClient {
+  return db ?? prisma
+}
+
 export async function checkSectionCapacity(
   sectionId: string,
   date: Date,
   sans: string,
   requestedGuests: number,
-  tableId?: string | null
+  tableId?: string | null,
+  db?: DbClient,
+  timeZone: string = DEFAULT_VENUE_TIME_ZONE
 ): Promise<CapacityCheckResult> {
-  const section = await prisma.section.findUnique({
+  const prismaClient = client(db)
+  const section = await prismaClient.section.findUnique({
     where: { id: sectionId },
     include: {
       tables: {
         where: { isActive: true },
       },
+      location: { select: { timeZone: true } },
     },
   })
 
@@ -28,12 +42,9 @@ export async function checkSectionCapacity(
     throw new Error("Section not found")
   }
 
-  const startOfDay = new Date(date)
-  startOfDay.setHours(0, 0, 0, 0)
-  const endOfDay = new Date(date)
-  endOfDay.setHours(23, 59, 59, 999)
+  const zone = section.location?.timeZone || timeZone
+  const { startOfDay, endOfDay } = dayBounds(date, zone)
 
-  // If specific table is requested, check table availability
   if (tableId) {
     const table = section.tables.find((t) => t.id === tableId)
     if (!table) {
@@ -46,7 +57,6 @@ export async function checkSectionCapacity(
       }
     }
 
-    // Check if table has enough capacity (use maxCapacity if available, otherwise capacity)
     const tableMaxCapacity = table.maxCapacity || table.capacity
     if (tableMaxCapacity < requestedGuests) {
       return {
@@ -58,8 +68,7 @@ export async function checkSectionCapacity(
       }
     }
 
-    // Check if table is already reserved
-    const existingReservation = await prisma.reservation.findFirst({
+    const existingReservation = await prismaClient.reservation.findFirst({
       where: {
         tableId,
         date: {
@@ -68,7 +77,7 @@ export async function checkSectionCapacity(
         },
         sans,
         status: {
-          in: ["pending", "confirmed"],
+          in: OCCUPYING_RESERVATION_STATUSES,
         },
       },
     })
@@ -83,7 +92,6 @@ export async function checkSectionCapacity(
       }
     }
 
-    // Table is available
     return {
       available: true,
       availableCapacity: tableMaxCapacity,
@@ -93,9 +101,7 @@ export async function checkSectionCapacity(
     }
   }
 
-  // No specific table - check section capacity based on available tables
-  // Get all confirmed/pending reservations for this section, date, and sans
-  const reservations = await prisma.reservation.findMany({
+  const reservations = await prismaClient.reservation.findMany({
     where: {
       sectionId,
       date: {
@@ -104,7 +110,7 @@ export async function checkSectionCapacity(
       },
       sans,
       status: {
-        in: ["pending", "confirmed"],
+        in: OCCUPYING_RESERVATION_STATUSES,
       },
     },
     select: {
@@ -113,38 +119,34 @@ export async function checkSectionCapacity(
     },
   })
 
-  // Calculate capacity based on tables
   const bookedTableIds = new Set(
     reservations.filter((r) => r.tableId).map((r) => r.tableId)
   )
-  
-  // Find available tables that can accommodate requested guests
-  const availableTables = section.tables.filter(
-    (table) => {
-      const tableMaxCapacity = table.maxCapacity || table.capacity
-      return !bookedTableIds.has(table.id) && tableMaxCapacity >= requestedGuests
-    }
-  )
 
-  // Calculate total capacity from available tables (use maxCapacity if available)
+  const availableTables = section.tables.filter((table) => {
+    const tableMaxCapacity = table.maxCapacity || table.capacity
+    return !bookedTableIds.has(table.id) && tableMaxCapacity >= requestedGuests
+  })
+
   const totalAvailableCapacity = availableTables.reduce(
     (sum, table) => sum + (table.maxCapacity || table.capacity),
     0
   )
 
   const bookedGuests = reservations.reduce((sum, r) => sum + r.guestCount, 0)
-  
-  // Use table-based capacity if tables exist, otherwise fall back to section capacity
-  // Use maxCapacity for tables if available
-  const effectiveMaxCapacity = section.tables.length > 0
-    ? section.tables.reduce((sum, t) => sum + (t.maxCapacity || t.capacity), 0)
-    : section.maxCapacity
 
-  const availableCapacity = section.tables.length > 0
-    ? totalAvailableCapacity
-    : section.maxCapacity - bookedGuests
+  const effectiveMaxCapacity =
+    section.tables.length > 0
+      ? section.tables.reduce((sum, t) => sum + (t.maxCapacity || t.capacity), 0)
+      : section.maxCapacity
 
-  const available = availableCapacity >= requestedGuests && requestedGuests >= section.minCapacity
+  const availableCapacity =
+    section.tables.length > 0
+      ? totalAvailableCapacity
+      : section.maxCapacity - bookedGuests
+
+  const available =
+    availableCapacity >= requestedGuests && requestedGuests >= section.minCapacity
 
   return {
     available,
@@ -155,39 +157,36 @@ export async function checkSectionCapacity(
   }
 }
 
-/**
- * Find an available table in the section that can fit the requested guests
- * for the given date and sans. Prefers the smallest table that fits.
- * Returns table id or null if none available.
- */
 export async function findAvailableTableForGuests(
   sectionId: string,
   date: Date,
   sans: string,
-  requestedGuests: number
+  requestedGuests: number,
+  db?: DbClient,
+  timeZone: string = DEFAULT_VENUE_TIME_ZONE
 ): Promise<string | null> {
-  const section = await prisma.section.findUnique({
+  const prismaClient = client(db)
+  const section = await prismaClient.section.findUnique({
     where: { id: sectionId },
     include: {
       tables: {
         where: { isActive: true },
       },
+      location: { select: { timeZone: true } },
     },
   })
 
   if (!section || section.tables.length === 0) return null
 
-  const startOfDay = new Date(date)
-  startOfDay.setHours(0, 0, 0, 0)
-  const endOfDay = new Date(date)
-  endOfDay.setHours(23, 59, 59, 999)
+  const zone = section.location?.timeZone || timeZone
+  const { startOfDay, endOfDay } = dayBounds(date, zone)
 
-  const reservations = await prisma.reservation.findMany({
+  const reservations = await prismaClient.reservation.findMany({
     where: {
       sectionId,
       date: { gte: startOfDay, lte: endOfDay },
       sans,
-      status: { in: ["pending", "confirmed"] },
+      status: { in: OCCUPYING_RESERVATION_STATUSES },
     },
     select: { tableId: true },
   })
@@ -213,23 +212,21 @@ export async function findAvailableTableForGuests(
 export async function checkTotalHallCapacity(
   date: Date,
   sans: string,
-  requestedGuests: number
+  requestedGuests: number,
+  db?: DbClient,
+  timeZone: string = DEFAULT_VENUE_TIME_ZONE
 ): Promise<{ available: boolean; totalAvailable: number; totalBooked: number }> {
-  const startOfDay = new Date(date)
-  startOfDay.setHours(0, 0, 0, 0)
-  const endOfDay = new Date(date)
-  endOfDay.setHours(23, 59, 59, 999)
+  const prismaClient = client(db)
+  const { startOfDay, endOfDay } = dayBounds(date, timeZone)
 
-  // Get all sections
-  const sections = await prisma.section.findMany({
+  const sections = await prismaClient.section.findMany({
     where: { isActive: true },
   })
 
   const totalMaxCapacity = sections.reduce((sum, s) => sum + s.maxCapacity, 0)
   const totalMinCapacity = sections.reduce((sum, s) => sum + s.minCapacity, 0)
 
-  // Get all reservations for this date and sans
-  const reservations = await prisma.reservation.findMany({
+  const reservations = await prismaClient.reservation.findMany({
     where: {
       date: {
         gte: startOfDay,
@@ -237,7 +234,7 @@ export async function checkTotalHallCapacity(
       },
       sans,
       status: {
-        in: ["pending", "confirmed"],
+        in: OCCUPYING_RESERVATION_STATUSES,
       },
     },
     select: {
@@ -249,7 +246,8 @@ export async function checkTotalHallCapacity(
   const totalAvailable = totalMaxCapacity - totalBooked
 
   return {
-    available: totalAvailable >= requestedGuests && requestedGuests >= totalMinCapacity,
+    available:
+      totalAvailable >= requestedGuests && requestedGuests >= totalMinCapacity,
     totalAvailable,
     totalBooked,
   }

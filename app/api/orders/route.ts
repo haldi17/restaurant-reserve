@@ -18,13 +18,23 @@ const orderItemSchema = z.object({
 })
 
 const createOrderSchema = z.object({
-  tableId: z.string(),
-  customerPhone: z.string().regex(/^09\d{9}$/, "شماره موبایل معتبر ۱۱ رقم با 09").optional().nullable(),
+  orderType: z.enum(["dine_in", "delivery"]).optional().default("dine_in"),
+  tableId: z.string().optional().nullable(),
+  locationId: z.string().optional(),
+  sectionId: z.string().optional(),
+  customerPhone: z.string().regex(new RegExp("^09\\d{9}$"), "شماره موبایل معتبر ۱۱ رقم با 09").optional().nullable(),
+  customerName: z.string().optional().nullable(),
+  customerId: z.string().optional().nullable(),
   items: z.array(orderItemSchema).min(1, "حداقل یک آیتم"),
   notes: z.string().optional().nullable(),
   discountAmount: z.number().min(0).optional(),
   discountReason: z.string().optional().nullable(),
   isPriority: z.boolean().optional(),
+  // Delivery-only
+  deliveryAddress: z.string().optional().nullable(),
+  deliveryRecipientName: z.string().optional().nullable(),
+  deliveryPhone: z.string().optional().nullable(),
+  deliveryAddressId: z.string().optional().nullable(),
 })
 
 export async function POST(request: NextRequest) {
@@ -41,82 +51,142 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       )
     }
-    const { tableId, customerPhone, items, notes, discountAmount, discountReason, isPriority } = parsed.data
+    const data = parsed.data
+    const orderType = data.orderType ?? "dine_in"
+    const isDelivery = orderType === "delivery"
 
-    if (!isStaffOrder && !customerPhone) {
+    if (!isStaffOrder && !data.customerPhone) {
       return NextResponse.json({ error: "شماره موبایل برای تایید سفارش الزامی است" }, { status: 400 })
     }
-
-    const table = await prisma.table.findUnique({
-      where: { id: tableId, isActive: true },
-      include: { section: true },
-    })
-    if (!table) {
-      return NextResponse.json({ error: "میز یافت نشد" }, { status: 404 })
+    if (isDelivery && !isStaffOrder) {
+      return NextResponse.json({ error: "سفارش پیک فقط توسط پرسنل امکان‌پذیر است" }, { status: 400 })
     }
-    const sectionId = table.sectionId
-    const locationId = table.section.locationId
 
-    if (isStaffOrder && payload!.role === "staff") {
-      const assignment = await prisma.staffSectionAssignment.findFirst({
-        where: { staffId: payload!.userId, sectionId },
-      })
-      if (!assignment) {
-        return NextResponse.json({ error: "دسترسی به این میز ندارید" }, { status: 403 })
+    let sectionId: string
+    let locationId: string
+    let tableId: string | null = null
+
+    if (isDelivery) {
+      if (!data.locationId) {
+        return NextResponse.json({ error: "برای سفارش پیک مکان الزامی است" }, { status: 400 })
       }
+      const location = await prisma.location.findUnique({
+        where: { id: data.locationId },
+        include: {
+          sections: {
+            where: { isActive: true },
+            take: 1,
+            orderBy: { name: "asc" },
+          },
+        },
+      })
+      if (!location) {
+        return NextResponse.json({ error: "مکان یافت نشد" }, { status: 404 })
+      }
+      const section = data.sectionId
+        ? location.sections.find((s) => s.id === data.sectionId) ?? location.sections[0]
+        : location.sections[0]
+      if (!section) {
+        return NextResponse.json({ error: "برای این مکان سکشنی تعریف نشده است" }, { status: 400 })
+      }
+      sectionId = section.id
+      locationId = location.id
+      const deliveryAddr = (data.deliveryAddress ?? "").trim()
+      if (!deliveryAddr) {
+        return NextResponse.json({ error: "آدرس تحویل الزامی است" }, { status: 400 })
+      }
+
+      if (
+        isStaffOrder &&
+        (payload!.role === "staff" || payload!.role === "pos")
+      ) {
+        const locationAssignment =
+          await prisma.staffLocationAssignment.findFirst({
+            where: { staffId: payload!.userId, locationId },
+          })
+        if (!locationAssignment) {
+          return NextResponse.json(
+            { error: "دسترسی به این مکان ندارید" },
+            { status: 403 }
+          )
+        }
+      }
+    } else {
+      const tableIdReq = data.tableId
+      if (!tableIdReq) {
+        return NextResponse.json({ error: "میز الزامی است" }, { status: 400 })
+      }
+      const table = await prisma.table.findUnique({
+        where: { id: tableIdReq, isActive: true },
+        include: { section: true },
+      })
+      if (!table) {
+        return NextResponse.json({ error: "میز یافت نشد" }, { status: 404 })
+      }
+      sectionId = table.sectionId
+      locationId = table.section.locationId
+      tableId = table.id
+
+      if (isStaffOrder && payload!.role === "staff") {
+        const assignment = await prisma.staffSectionAssignment.findFirst({
+          where: { staffId: payload!.userId, sectionId },
+        })
+        if (!assignment) {
+          return NextResponse.json({ error: "دسترسی به این میز ندارید" }, { status: 403 })
+        }
+      }
+    }
+
+    const baseOrder = {
+      orderType,
+      tableId,
+      sectionId,
+      locationId,
+      customerPhone: data.customerPhone ?? null,
+      customerName: (data.customerName ?? "").trim() || null,
+      customerId: data.customerId ?? null,
+      notes: (data.notes ?? "").trim() || null,
+      discountAmount: data.discountAmount ?? 0,
+      discountReason: (data.discountReason ?? "").trim() || null,
+      isPriority: data.isPriority ?? false,
+      items: {
+        create: data.items.map((item) => ({
+          menuItemId: item.menuItemId,
+          menuItemVariantId: item.menuItemVariantId ?? null,
+          variantSnapshot: item.variantSnapshot ?? null,
+          modifierSnapshot: item.modifierSnapshot ?? null,
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          lineNote: (item.lineNote ?? "").trim() || null,
+        })),
+      },
     }
 
     if (isStaffOrder) {
       const order = await prisma.order.create({
         data: {
-          tableId,
-          sectionId,
-          locationId,
+          ...baseOrder,
           status: "confirmed",
-          customerPhone: customerPhone ?? null,
           confirmedByStaffId: payload!.userId,
-          notes: notes?.trim() || null,
-          discountAmount: discountAmount ?? 0,
-          discountReason: discountReason?.trim() || null,
-          isPriority: isPriority ?? false,
-          items: {
-            create: items.map((item) => ({
-              menuItemId: item.menuItemId,
-              menuItemVariantId: item.menuItemVariantId ?? null,
-              variantSnapshot: item.variantSnapshot ?? null,
-              modifierSnapshot: item.modifierSnapshot ?? null,
-              quantity: item.quantity,
-              unitPrice: item.unitPrice,
-              lineNote: item.lineNote?.trim() || null,
-            })),
-          },
+          ...(isDelivery && {
+            deliveryAddress: (data.deliveryAddress ?? "").trim() || null,
+            deliveryRecipientName: (data.deliveryRecipientName ?? "").trim() || null,
+            deliveryPhone: (data.deliveryPhone ?? "").trim() || null,
+            deliveryAddressId: data.deliveryAddressId ?? null,
+          }),
         },
         include: { items: true },
       })
       const io = getIO()
-      emitOrderInvalidations(io, { sectionId, tableId })
+      emitOrderInvalidations(io, { sectionId, tableId: order.tableId ?? undefined })
       return NextResponse.json({ success: true, orderId: order.id, order })
     }
 
     const order = await prisma.order.create({
       data: {
-        tableId,
-        sectionId,
-        locationId,
+        ...baseOrder,
         status: "pending_sms",
-        customerPhone: customerPhone!,
-        notes: notes?.trim() || null,
-        items: {
-          create: items.map((item) => ({
-            menuItemId: item.menuItemId,
-            menuItemVariantId: item.menuItemVariantId ?? null,
-            variantSnapshot: item.variantSnapshot ?? null,
-            modifierSnapshot: item.modifierSnapshot ?? null,
-            quantity: item.quantity,
-            unitPrice: item.unitPrice,
-            lineNote: item.lineNote?.trim() || null,
-          })),
-        },
+        customerPhone: data.customerPhone!,
       },
       include: { items: true },
     })
@@ -126,21 +196,22 @@ export async function POST(request: NextRequest) {
     await prisma.orderConfirmationCode.create({
       data: {
         orderId: order.id,
-        phone: customerPhone!,
+        phone: data.customerPhone!,
         code,
         expiresAt,
       },
     })
 
     const message = `کد تایید سفارش شما: ${code}\nکاوو لانژ`
-    await sendSMS({ phone: customerPhone!, message })
+    await sendSMS({ phone: data.customerPhone!, message })
 
     return NextResponse.json({
       success: true,
       orderId: order.id,
       message: "کد تایید به شماره شما ارسال شد.",
     })
-  } catch (error: any) {
+  }
+  catch (error: any) {
     console.error("[POST /api/orders]", error)
     return NextResponse.json(
       { error: error?.message || "خطای سرور" },

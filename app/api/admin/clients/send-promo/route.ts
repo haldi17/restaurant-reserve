@@ -49,7 +49,7 @@ export async function POST(request: NextRequest) {
     const results: { phone: string; success: boolean }[] = []
     for (const phone of phones) {
       try {
-        const ok = await sendSMS({ phone, message })
+        const ok = await sendSMS({ phone, message, intent: "MARKETING" })
         results.push({ phone, success: ok })
       } catch (e) {
         results.push({ phone, success: false })

@@ -201,6 +201,55 @@ button,
   letter-spacing: normal !important;
 }
 
+/* Kitchen panel - use same fonts as admin/staff: Shabnam, Vazirmatn */
+[data-kitchen-panel="true"],
+[data-kitchen-panel="true"] * {
+  font-family: Shabnam, Vazirmatn, sans-serif !important;
+}
+
+[data-kitchen-panel="true"] h1,
+[data-kitchen-panel="true"] h2,
+[data-kitchen-panel="true"] h3,
+[data-kitchen-panel="true"] h4,
+[data-kitchen-panel="true"] h5,
+[data-kitchen-panel="true"] h6,
+[data-kitchen-panel="true"] [class*="h1"],
+[data-kitchen-panel="true"] [class*="h2"],
+[data-kitchen-panel="true"] [class*="h3"],
+[data-kitchen-panel="true"] [class*="h4"],
+[data-kitchen-panel="true"] [class*="display"] {
+  font-family: Shabnam, Vazirmatn, sans-serif !important;
+  letter-spacing: normal !important;
+}
+
+/* POS panel - use same fonts as admin: Shabnam, Vazirmatn */
+[data-pos-panel="true"],
+[data-pos-panel="true"] * {
+  font-family: Shabnam, Vazirmatn, sans-serif !important;
+}
+
+[data-pos-panel="true"] h1,
+[data-pos-panel="true"] h2,
+[data-pos-panel="true"] h3,
+[data-pos-panel="true"] h4,
+[data-pos-panel="true"] h5,
+[data-pos-panel="true"] h6,
+[data-pos-panel="true"] [class*="h1"],
+[data-pos-panel="true"] [class*="h2"],
+[data-pos-panel="true"] [class*="h3"],
+[data-pos-panel="true"] [class*="h4"],
+[data-pos-panel="true"] [class*="display"] {
+  font-family: Shabnam, Vazirmatn, sans-serif !important;
+  letter-spacing: normal !important;
+}
+
+/* POS receipt title – force admin font (Shabnam, Vazirmatn) */
+.pos-receipt-title,
+[data-pos-panel="true"] .pos-receipt-title {
+  font-family: Shabnam, Vazirmatn, sans-serif !important;
+  letter-spacing: normal !important;
+}
+
 /* Reservation flow (client) - use same fonts as admin: Shabnam, Vazirmatn */
 [data-reservation-flow="true"],
 .reservation-flow,

@@ -72,11 +72,12 @@ export default function AdminPOSPage() {
   const [addRole, setAddRole] = useState<string>("pos")
   const [addPassword, setAddPassword] = useState("")
   const [addConfirmPassword, setAddConfirmPassword] = useState("")
+  const [addLocationIds, setAddLocationIds] = useState<string[]>([])
 
   const { data: staffData, isLoading: isLoadingStaff } = useQuery({
-    queryKey: ["admin", "staff"],
+    queryKey: ["admin", "staff", "pos"],
     queryFn: async () => {
-      const response = await axios.get("/api/admin/staff")
+      const response = await axios.get("/api/admin/staff", { params: { role: "pos" } })
       return response.data.staff || []
     },
   })
@@ -106,13 +107,14 @@ export default function AdminPOSPage() {
 
   const filteredStaff = posStaff.filter((s: any) => {
     const assignments = s.staffSectionAssignments || []
+    const locId = (a: any) => a.section?.location?.id
     if (filterLocationId && filterSectionId) {
       return assignments.some(
-        (a: any) => a.section?.locationId === filterLocationId && a.sectionId === filterSectionId
+        (a: any) => locId(a) === filterLocationId && a.sectionId === filterSectionId
       )
     }
     if (filterLocationId) {
-      return assignments.some((a: any) => a.section?.locationId === filterLocationId)
+      return assignments.some((a: any) => locId(a) === filterLocationId)
     }
     if (filterSectionId) {
       return assignments.some((a: any) => a.sectionId === filterSectionId)
@@ -155,15 +157,31 @@ export default function AdminPOSPage() {
       phone: string
       name: string
       sectionIds: string[]
+      locationIds?: string[]
       imageUrl?: string | null
       gender?: string
       password?: string
       role?: string
     }) => {
+      const { locationIds, ...rest } = payload
       const { data } = await axios.post("/api/admin/staff", {
-        ...payload,
-        role: payload.role || "staff",
+        ...rest,
+        role: payload.role || "pos",
       })
+      const staffId = data?.staff?.id
+      if (staffId && locationIds?.length) {
+        try {
+          for (const locationId of locationIds) {
+            await axios.post("/api/admin/staff/location-assignments", {
+              staffId,
+              locationId,
+            })
+          }
+        } catch (err) {
+          await axios.delete(`/api/admin/staff/${staffId}`).catch(() => {})
+          throw err
+        }
+      }
       return data.staff
     },
     onSuccess: (data: any, variables) => {
@@ -176,6 +194,7 @@ export default function AdminPOSPage() {
       setAddRole("pos")
       setAddPassword("")
       setAddConfirmPassword("")
+      setAddLocationIds([])
       toast.success("کارمند صندوق اضافه شد")
       if (data?.id && variables.sectionIds?.length) {
         setTimeout(() => {
@@ -259,12 +278,29 @@ export default function AdminPOSPage() {
 
   const populateStaffAssignments = (staffId: string | null) => {
     if (!staffId || !staffData) {
+      setAssignLocationId(undefined)
       setAssignSectionIds([])
       return
     }
-    const staff = staffData.find((s: any) => s.id === staffId)
-    if (staff?.staffSectionAssignments?.length) {
-      setAssignSectionIds(staff.staffSectionAssignments.map((a: any) => a.sectionId))
+    setAssignLocationId(undefined)
+    setAssignSectionIds([])
+  }
+
+  const handleAssignLocationChange = (locationId: string | undefined) => {
+    setAssignLocationId(locationId)
+    if (!locationId) {
+      setAssignSectionIds([])
+      return
+    }
+    if (assignStaffId && staffData && sectionsData) {
+      const staff = staffData.find((s: any) => s.id === assignStaffId)
+      const inThisLocation = (staff?.staffSectionAssignments || [])
+        .filter((a: any) => {
+          const sec = sectionsData.find((s: any) => s.id === a.sectionId)
+          return sec?.locationId === locationId
+        })
+        .map((a: any) => a.sectionId)
+      setAssignSectionIds(inThisLocation)
     } else {
       setAssignSectionIds([])
     }
@@ -272,7 +308,8 @@ export default function AdminPOSPage() {
 
   const openAssignDialog = (staffId?: string) => {
     setAssignStaffId(staffId || null)
-    populateStaffAssignments(staffId || null)
+    setAssignLocationId(undefined)
+    setAssignSectionIds([])
     setAssignDialogOpen(true)
   }
 
@@ -318,7 +355,7 @@ export default function AdminPOSPage() {
         const section = sectionsData?.find((s: any) => s.id === opt.value)
         return section?.locationId === assignLocationId
       })
-    : sectionOptionsForAssign
+    : []
 
   const populateStaffLocationAssignments = (staffId: string | null) => {
     if (!staffId || !staffData) {
@@ -434,6 +471,7 @@ export default function AdminPOSPage() {
       phone,
       name: addName.trim() || undefined,
       sectionIds: [],
+      locationIds: addLocationIds.length ? addLocationIds : undefined,
       imageUrl: addImageUrl || undefined,
       gender: addGender === "none" ? undefined : (addGender as string),
       password: addPassword || undefined,
@@ -489,7 +527,7 @@ export default function AdminPOSPage() {
             <div className="min-w-[180px]">
               <Label className="mb-2 block text-sm text-slate-300">مکان</Label>
               <Select
-                value={filterLocationId || "all"}
+                value={filterLocationId ?? "all"}
                 onValueChange={(v) => {
                   setFilterLocationId(v === "all" ? undefined : v)
                   setFilterSectionId(undefined)
@@ -509,7 +547,7 @@ export default function AdminPOSPage() {
             <div className="min-w-[220px]">
               <Label className="mb-2 block text-sm text-slate-300">سکشن</Label>
               <Select
-                value={filterSectionId || "all"}
+                value={filterSectionId ?? "all"}
                 onValueChange={(v) => setFilterSectionId(v === "all" ? undefined : v)}
                 disabled={!filterLocationId}
               >
@@ -759,7 +797,13 @@ export default function AdminPOSPage() {
       </Dialog>
 
       {/* Add staff dialog */}
-      <Dialog open={addStaffOpen} onOpenChange={setAddStaffOpen}>
+      <Dialog
+        open={addStaffOpen}
+        onOpenChange={(open) => {
+          setAddStaffOpen(open)
+          if (open) setAddLocationIds([])
+        }}
+      >
         <DialogContent className="admin-panel max-w-lg max-h-[90vh] overflow-y-auto" data-admin-panel="true">
           <DialogHeader>
             <DialogTitle>افزودن کارمند صندوق</DialogTitle>
@@ -783,6 +827,18 @@ export default function AdminPOSPage() {
             onPasswordChange={setAddPassword}
             onConfirmPasswordChange={setAddConfirmPassword}
           />
+          <div className="space-y-2">
+            <Label className="text-slate-300">اختصاص به مکان‌ها</Label>
+            <MultiSelect
+              options={locationOptionsForAssign}
+              value={addLocationIds}
+              onChange={setAddLocationIds}
+              placeholder="انتخاب مکان‌ها"
+              className="mt-1"
+              maxDisplay={3}
+              searchable
+            />
+          </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setAddStaffOpen(false)}>انصراف</Button>
             <Button onClick={handleAddStaff} disabled={createStaffMutation.isPending || !addPhone.trim()} className="gap-2">
@@ -792,7 +848,7 @@ export default function AdminPOSPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Assign sections dialog */}
+      {/* Assign sections dialog: first select location, then sections for that location load */}
       <Dialog open={assignDialogOpen} onOpenChange={setAssignDialogOpen}>
         <DialogContent className="admin-panel max-w-md" data-admin-panel="true">
           <DialogHeader>
@@ -813,21 +869,23 @@ export default function AdminPOSPage() {
               </Select>
             </div>
             <div>
-              <Label className="text-slate-300">فیلتر مکان (اختیاری)</Label>
+              <Label className="text-slate-300">مکان</Label>
               <Select
-                value={assignLocationId || "all"}
-                onValueChange={(v) => setAssignLocationId(v === "all" ? undefined : v)}
+                value={assignLocationId || ""}
+                onValueChange={(v) => handleAssignLocationChange(v === "" ? undefined : v)}
               >
                 <SelectTrigger className="mt-2">
-                  <SelectValue placeholder="همه مکان‌ها" />
+                  <SelectValue placeholder="ابتدا مکان را انتخاب کنید" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">همه مکان‌ها</SelectItem>
                   {locationsData?.map((loc: any) => (
                     <SelectItem key={loc.id} value={loc.id}>{loc.name}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+              <p className="text-xs text-slate-500 mt-1">
+                پس از انتخاب مکان، سکشن‌های همان مکان نمایش داده می‌شوند
+              </p>
             </div>
             <div>
               <Label className="text-slate-300">سکشن‌ها</Label>
@@ -835,16 +893,17 @@ export default function AdminPOSPage() {
                 options={displaySectionsForAssign}
                 value={assignSectionIds}
                 onChange={setAssignSectionIds}
-                placeholder="انتخاب سکشن‌ها"
+                placeholder={assignLocationId ? "انتخاب سکشن‌ها" : "ابتدا مکان را انتخاب کنید"}
                 className="mt-2"
                 maxDisplay={3}
                 searchable
+                disabled={!assignLocationId}
               />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => { setAssignDialogOpen(false); setAssignStaffId(null); setAssignSectionIds([]); }}>انصراف</Button>
-            <Button onClick={handleAssign} disabled={isAssigning || !assignStaffId}>
+            <Button variant="outline" onClick={() => { setAssignDialogOpen(false); setAssignStaffId(null); setAssignLocationId(undefined); setAssignSectionIds([]); }}>انصراف</Button>
+            <Button onClick={handleAssign} disabled={isAssigning || !assignStaffId || !assignLocationId}>
               {isAssigning ? "در حال ذخیره…" : "ذخیره"}
             </Button>
           </DialogFooter>

@@ -4,7 +4,7 @@ import { verifyToken } from "@/lib/auth/jwt"
 import { prisma } from "@/lib/db/prisma"
 import { z } from "zod"
 import { getIO } from "@/lib/websocket/server"
-import { emitAdminMenuInvalidations } from "@/lib/websocket/invalidation"
+import { emitQueryInvalidation } from "@/lib/websocket/invalidation"
 
 const createVariantSchema = z.object({
   name: z.string().min(1, "نام الزامی است"),
@@ -66,7 +66,12 @@ export async function POST(
         isActive: data.isActive ?? true,
       },
     })
-    emitAdminMenuInvalidations(getIO())
+    const io = getIO()
+    emitQueryInvalidation(io, ["admin"], ["admin", "price-lists"])
+    emitQueryInvalidation(io, ["admin"], ["admin", "menu", "categories"])
+    emitQueryInvalidation(io, ["admin"], ["admin", "menu", "items"])
+    emitQueryInvalidation(io, ["pos", "staff"], ["admin", "price-lists"])
+    emitQueryInvalidation(io, ["broadcast"], ["menu"], { broadcast: true })
     return NextResponse.json({ variant })
   } catch (error: any) {
     console.error("[POST /api/admin/menu/items/:id/variants]", error)

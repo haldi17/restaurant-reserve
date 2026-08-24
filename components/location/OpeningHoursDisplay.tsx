@@ -1,13 +1,15 @@
 "use client"
 
 import * as React from "react"
-import { Clock, Calendar } from "lucide-react"
+import { Clock, Calendar, Info } from "lucide-react"
 import { OpeningHours, TimeRange } from "@/lib/time-slots/generator"
 import { format } from "date-fns-jalali"
 import { faIR } from "date-fns-jalali/locale"
 import { cn } from "@/lib/utils/cn"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 
 export interface OpeningHoursDisplayProps {
   openingHours: OpeningHours | null | undefined
@@ -17,6 +19,7 @@ export interface OpeningHoursDisplayProps {
   variant?: "default" | "card"
 }
 
+// 0=Sunday … 6=Saturday (JS getDay). Used for data key (daySpecificHours[day]).
 const dayNames = [
   "یکشنبه",
   "دوشنبه",
@@ -26,6 +29,8 @@ const dayNames = [
   "جمعه",
   "شنبه",
 ]
+// Persian calendar: week starts Saturday. Display order = [Sat, Sun, Mon, …, Fri] → data indices.
+const persianWeekOrder = [6, 0, 1, 2, 3, 4, 5]
 
 export function OpeningHoursDisplay({
   openingHours,
@@ -206,44 +211,63 @@ export function OpeningHoursDisplay({
         </div>
       )}
 
-      {/* Weekly Schedule View */}
+      {/* Weekly Schedule: Shadcn-style popover so content is fully visible */}
       {!hasSpecialHours && defaultRanges.length > 0 && (
-        <div className="mt-4 space-y-2">
-          <div className="text-sm font-medium text-slate-300 mb-3">
-            برنامه هفتگی
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-2">
-            {dayNames.map((dayName, index) => {
-              const dayRanges = daySpecificHours[index] || defaultRanges
-              return (
-                <div
-                  key={index}
-                  className={cn(
-                    "p-3 rounded-lg border-2 transition-all",
-                    daySpecificHours[index]
-                      ? "bg-blue-500/10 border-blue-500/30"
-                      : "bg-slate-800/30 border-slate-700/50"
-                  )}
-                >
-                  <div className="text-xs font-semibold text-slate-300 mb-2 text-center">
-                    {dayName}
-                  </div>
-                  <div className="space-y-1">
-                    {dayRanges.map((range, rangeIndex) => (
-                      <div
-                        key={rangeIndex}
-                        className="text-center text-xs text-slate-200"
-                      >
-                        <span className="font-mono">{range.open}</span>
-                        <span className="text-slate-500 mx-1">-</span>
-                        <span className="font-mono">{range.close}</span>
+        <div className="mt-4">
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="w-full justify-between gap-2 text-slate-300 hover:text-slate-100 hover:bg-slate-800/50"
+              >
+                <span className="text-sm font-medium">برنامه هفتگی</span>
+                <Info className="w-4 h-4 shrink-0 text-slate-500" />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent
+              align="start"
+              sideOffset={8}
+              className="z-200 w-[90vw] max-w-[560px] rounded-2xl border-2 border-slate-600 p-6 shadow-2xl outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95"
+              style={{ backgroundColor: "#1E2A47" }}
+            >
+              <div className="text-base font-semibold text-slate-100 mb-4">برنامه هفتگی</div>
+              <div className="space-y-3 max-h-[70vh] overflow-y-auto">
+                {persianWeekOrder.map((dataIndex) => {
+                  const dayName = dayNames[dataIndex]
+                  const dayRanges = daySpecificHours[dataIndex] || defaultRanges
+                  return (
+                    <div
+                      key={dataIndex}
+                      className={cn(
+                        "flex items-start gap-4 rounded-lg border-2 p-3 min-h-[52px]",
+                        daySpecificHours[dataIndex]
+                          ? "bg-blue-500/10 border-blue-500/30"
+                          : "bg-slate-800/40 border-slate-700/50"
+                      )}
+                    >
+                      <div className="w-24 shrink-0 text-sm font-semibold text-slate-200 pt-0.5">
+                        {dayName}
                       </div>
-                    ))}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
+                      <div className="flex-1 min-w-0 flex flex-wrap gap-x-4 gap-y-2">
+                        {dayRanges.map((range, rangeIndex) => (
+                          <div
+                            key={rangeIndex}
+                            className="flex items-center gap-1.5 text-sm text-slate-200 leading-relaxed"
+                          >
+                            <span className="font-mono">{range.open}</span>
+                            <span className="text-slate-500">–</span>
+                            <span className="font-mono">{range.close}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </PopoverContent>
+          </Popover>
         </div>
       )}
     </div>

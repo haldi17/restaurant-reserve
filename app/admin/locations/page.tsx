@@ -563,15 +563,17 @@ export default function AdminLocationsPage() {
                             onClick={(e) => {
                               e.preventDefault()
                               e.stopPropagation()
-                              const currentDefault = [...(formData.openingHours.default || [])]
-                              const newDefault = currentDefault.filter((_, i) => i !== index)
-                              setFormData((prev) => ({
-                                ...prev,
-                                openingHours: {
-                                  ...prev.openingHours,
-                                  default: newDefault.length > 0 ? newDefault : [{ open: "08:00", close: "22:00" }],
-                                },
-                              }))
+                              setFormData((prev) => {
+                                const currentDefault = [...(prev.openingHours.default || [])]
+                                const newDefault = currentDefault.filter((_, i) => i !== index)
+                                return {
+                                  ...prev,
+                                  openingHours: {
+                                    ...prev.openingHours,
+                                    default: newDefault,
+                                  },
+                                }
+                              })
                             }}
                             className="text-error-500 w-full"
                           >

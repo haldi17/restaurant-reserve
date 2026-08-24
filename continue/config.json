@@ -1,0 +1,28 @@
+{
+  "workspaceRoot": "E:\\projects\\cavo-next",
+
+  "permissions": {
+    "allowCodeEdit": true,
+    "allowReadFiles": true,
+    "allowTerminal": true
+  },
+
+  "contextProviders": [
+    { "name": "code" },
+    { "name": "diff" },
+    { "name": "terminal" },
+    { "name": "web" },
+    { "name": "docs" }
+  ],
+
+  "agentDefaultContext": "workspace", 
+
+  "models": [
+    {
+      "title": "DeepSeek R1 32B (Reasoning Agent)",
+      "provider": "ollama",
+      "model": "deepseek-r1:32b",
+      "roles": ["agent"]
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { prisma } from "@/lib/db/prisma"
 import { getIO } from "@/lib/websocket/server"
-import { emitAdminEventsInvalidations } from "@/lib/websocket/invalidation"
+import { emitQueryInvalidation } from "@/lib/websocket/invalidation"
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
@@ -75,6 +75,7 @@ export async function POST(request: Request) {
     },
   })
 
-  emitAdminEventsInvalidations(getIO())
+  const io = getIO()
+  emitQueryInvalidation(io, ["admin"], ["admin", "events"])
   return NextResponse.json({ event })
 }

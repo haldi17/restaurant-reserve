@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db/prisma"
 import { generateLocationTimeSlots, getOpeningHoursForDay } from "./generator"
+import { dayBounds } from "@/lib/reservations/occupancy"
 
 export interface TimeSlotFilter {
   date?: Date
@@ -27,11 +28,22 @@ export async function resolveTimeSlotsWithAvailability(
     return []
   }
 
-  // Calculate start and end of day for date filtering
-  const startOfDay = new Date(date)
-  startOfDay.setHours(0, 0, 0, 0)
-  const endOfDay = new Date(date)
-  endOfDay.setHours(23, 59, 59, 999)
+  let timeZone = "Asia/Tehran"
+  if (locationId) {
+    const loc = await prisma.location.findUnique({
+      where: { id: locationId },
+      select: { timeZone: true },
+    })
+    if (loc?.timeZone) timeZone = loc.timeZone
+  } else if (sectionId) {
+    const sec = await prisma.section.findUnique({
+      where: { id: sectionId },
+      include: { location: { select: { timeZone: true } } },
+    })
+    if (sec?.location?.timeZone) timeZone = sec.location.timeZone
+  }
+
+  const { startOfDay, endOfDay } = dayBounds(date, timeZone)
 
   // Get closure information if we have a section
   const closures: Array<{ sans: string | null; reason: string | null }> = []
@@ -207,14 +219,33 @@ export async function resolveTimeSlots(filter: TimeSlotFilter): Promise<string[]
 
   const timeSlots = new Set<string>()
 
+  let timeZone = "Asia/Tehran"
+  if (locationId) {
+    const loc = await prisma.location.findUnique({
+      where: { id: locationId },
+      select: { timeZone: true },
+    })
+    if (loc?.timeZone) timeZone = loc.timeZone
+  } else if (sectionId) {
+    const sec = await prisma.section.findUnique({
+      where: { id: sectionId },
+      include: { location: { select: { timeZone: true } } },
+    })
+    if (sec?.location?.timeZone) timeZone = sec.location.timeZone
+  }
+
+  const { startOfDay, endOfDay } = date
+    ? dayBounds(date, timeZone)
+    : { startOfDay: new Date(0), endOfDay: new Date(0) }
+
   // Priority 1: Specific date + section
   if (date && sectionId) {
     const slots = await prisma.timeSlot.findMany({
       where: {
         sectionId,
         date: {
-          gte: new Date(date.setHours(0, 0, 0, 0)),
-          lt: new Date(date.setHours(23, 59, 59, 999)),
+          gte: startOfDay,
+          lte: endOfDay,
         },
         isActive: true,
       },
@@ -230,8 +261,8 @@ export async function resolveTimeSlots(filter: TimeSlotFilter): Promise<string[]
         locationId,
         sectionId: null,
         date: {
-          gte: new Date(date.setHours(0, 0, 0, 0)),
-          lt: new Date(date.setHours(23, 59, 59, 999)),
+          gte: startOfDay,
+          lte: endOfDay,
         },
         isActive: true,
       },
@@ -247,8 +278,8 @@ export async function resolveTimeSlots(filter: TimeSlotFilter): Promise<string[]
         locationId: null,
         sectionId: null,
         date: {
-          gte: new Date(date.setHours(0, 0, 0, 0)),
-          lt: new Date(date.setHours(23, 59, 59, 999)),
+          gte: startOfDay,
+          lte: endOfDay,
         },
         isActive: true,
       },
@@ -374,8 +405,8 @@ export async function resolveTimeSlots(filter: TimeSlotFilter): Promise<string[]
       where: {
         sectionId,
         date: {
-          gte: new Date(date.setHours(0, 0, 0, 0)),
-          lt: new Date(date.setHours(23, 59, 59, 999)),
+          gte: startOfDay,
+          lte: endOfDay,
         },
       },
       select: { sans: true },
@@ -405,11 +436,12 @@ export async function isTimeSlotAvailable(
   sectionId: string,
   locationId?: string
 ): Promise<boolean> {
-  // Create new date objects to avoid mutating the original
-  const startOfDay = new Date(date)
-  startOfDay.setHours(0, 0, 0, 0)
-  const endOfDay = new Date(date)
-  endOfDay.setHours(23, 59, 59, 999)
+  const section = await prisma.section.findUnique({
+    where: { id: sectionId },
+    include: { location: { select: { id: true, timeZone: true } } },
+  })
+  const timeZone = section?.location?.timeZone || "Asia/Tehran"
+  const { startOfDay, endOfDay } = dayBounds(date, timeZone)
 
   // Check section closure
   const closure = await prisma.sectionClosure.findFirst({
@@ -431,12 +463,8 @@ export async function isTimeSlotAvailable(
   }
 
   // Get section to find locationId if not provided
-  let finalLocationId = locationId
+  let finalLocationId = locationId || section?.locationId || section?.location?.id
   if (!finalLocationId) {
-    const section = await prisma.section.findUnique({
-      where: { id: sectionId },
-      select: { locationId: true },
-    })
     finalLocationId = section?.locationId || undefined
   }
 

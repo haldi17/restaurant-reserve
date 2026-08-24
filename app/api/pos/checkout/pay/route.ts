@@ -53,14 +53,13 @@ export async function POST(request: NextRequest) {
     })
 
     for (const order of orders) {
-      const table = await prisma.table.findUnique({
-        where: { id: order.tableId },
-        select: { sectionId: true },
-      })
-      if (!table) continue
+      const sectionIdForCheck = order.tableId
+        ? (await prisma.table.findUnique({ where: { id: order.tableId }, select: { sectionId: true } }))?.sectionId
+        : order.sectionId
+      if (!sectionIdForCheck) continue
       if (!isAdmin && !isPos) {
         const assignment = await prisma.staffSectionAssignment.findFirst({
-          where: { staffId: payload.userId, sectionId: table.sectionId },
+          where: { staffId: payload.userId, sectionId: sectionIdForCheck },
         })
         if (!assignment) {
           return NextResponse.json({ error: "دسترسی به یکی از سفارش‌ها ندارید" }, { status: 403 })
@@ -85,11 +84,27 @@ export async function POST(request: NextRequest) {
         },
       })
       factorNumbers.push(factorNumber)
+      await prisma.orderAuditLog.create({
+        data: {
+          orderId: order.id,
+          factorNumber,
+          action: "paid",
+          payload: {
+            factorNumber,
+            paymentMethod: paymentMethod ?? null,
+            tipAmount: tipAmount ?? null,
+            tipMethod: tipMethod ?? null,
+            paidByStaffId: payload.userId,
+          },
+          performedById: payload.userId,
+          performedAt: now,
+        },
+      })
     }
 
     const io = getIO()
     for (const order of orders) {
-      emitOrderInvalidations(io, { sectionId: order.sectionId, tableId: order.tableId })
+      emitOrderInvalidations(io, { sectionId: order.sectionId, tableId: order.tableId ?? undefined })
     }
 
     return NextResponse.json({ ok: true, paidCount: orders.length, factorNumbers })

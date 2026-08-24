@@ -29,6 +29,13 @@ import {
   List,
 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 
 const SETTINGS_SECTIONS = [
   { id: "section-cancellation", label: "سیاست لغو رزرو", icon: Shield },
@@ -750,27 +757,29 @@ export default function AdminSettingsPage() {
                       />
                       <div className="flex items-center gap-3">
                         <Label className="text-slate-300 text-sm">امتیاز:</Label>
-                        <select
-                          value={item.rating}
-                          onChange={(e) =>
+                        <Select
+                          value={String(item.rating)}
+                          onValueChange={(v) =>
                             setFormData((prev) => ({
                               ...prev,
                               home_testimonials: {
                                 ...prev.home_testimonials,
                                 items: prev.home_testimonials.items.map((it, i) =>
-                                  i === index ? { ...it, rating: parseInt(e.target.value) } : it
+                                  i === index ? { ...it, rating: parseInt(v, 10) } : it
                                 ),
                               },
                             }))
                           }
-                          className="bg-slate-800/70 border border-slate-700 text-slate-100 rounded px-3 py-1"
                         >
-                          {[1, 2, 3, 4, 5].map((r) => (
-                            <option key={r} value={r}>
-                              {r}
-                            </option>
-                          ))}
-                        </select>
+                          <SelectTrigger className="w-[80px] h-9 bg-slate-800/70 border-slate-700 text-slate-100">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {[1, 2, 3, 4, 5].map((r) => (
+                              <SelectItem key={r} value={String(r)}>{r}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
                         <Button
                           type="button"
                           variant="ghost"

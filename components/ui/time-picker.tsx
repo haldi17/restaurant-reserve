@@ -17,6 +17,53 @@ export interface TimePickerProps {
   label?: string
 }
 
+function pad2(n: string | number | undefined): string {
+  if (n === undefined || n === null || n === "") return ""
+  const num = Number.parseInt(String(n), 10)
+  if (Number.isNaN(num)) return ""
+  return String(num).padStart(2, "0")
+}
+
+function parseTime(value?: string): { hour: string; minute: string } {
+  if (!value) return { hour: "", minute: "" }
+  const [h, m] = value.split(":")
+  return { hour: pad2(h), minute: pad2(m) }
+}
+
+const HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, "0"))
+const MINUTES = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, "0"))
+
+function useWheelScroll(ref: React.RefObject<HTMLDivElement | null>, enabled: boolean) {
+  React.useEffect(() => {
+    if (!enabled) return
+
+    let detach: (() => void) | undefined
+    let raf = 0
+    let tries = 0
+
+    const attach = () => {
+      const el = ref.current
+      if (!el) {
+        if (tries++ < 20) raf = window.requestAnimationFrame(attach)
+        return
+      }
+      const onWheel = (e: WheelEvent) => {
+        e.preventDefault()
+        e.stopPropagation()
+        el.scrollTop += e.deltaY
+      }
+      el.addEventListener("wheel", onWheel, { passive: false })
+      detach = () => el.removeEventListener("wheel", onWheel)
+    }
+
+    attach()
+    return () => {
+      window.cancelAnimationFrame(raf)
+      detach?.()
+    }
+  }, [ref, enabled])
+}
+
 const TimePicker = React.forwardRef<HTMLButtonElement, TimePickerProps>(
   (
     {
@@ -32,43 +79,43 @@ const TimePicker = React.forwardRef<HTMLButtonElement, TimePickerProps>(
     ref
   ) => {
     const [open, setOpen] = React.useState(false)
-    const [hour, setHour] = React.useState<string>("")
-    const [minute, setMinute] = React.useState<string>("")
+    const parsed = parseTime(value)
+    const [hour, setHour] = React.useState(parsed.hour)
+    const [minute, setMinute] = React.useState(parsed.minute)
+    const hourListRef = React.useRef<HTMLDivElement>(null)
+    const minuteListRef = React.useRef<HTMLDivElement>(null)
 
-    // Parse value when it changes
+    useWheelScroll(hourListRef, open)
+    useWheelScroll(minuteListRef, open)
+
     React.useEffect(() => {
-      if (value) {
-        const [h, m] = value.split(":")
-        setHour(h || "")
-        setMinute(m || "")
-      } else {
-        setHour("")
-        setMinute("")
-      }
+      const next = parseTime(value)
+      setHour(next.hour)
+      setMinute(next.minute)
     }, [value])
 
-    // Generate hour options (00-23)
-    const hours = Array.from({ length: 24 }, (_, i) =>
-      String(i).padStart(2, "0")
-    )
-
-    // Generate minute options (00, 15, 30, 45 or 00-59)
-    const minutes = Array.from({ length: 60 }, (_, i) =>
-      String(i).padStart(2, "0")
-    )
+    // Scroll selected hour/minute into view when the popover opens
+    React.useEffect(() => {
+      if (!open) return
+      const id = window.requestAnimationFrame(() => {
+        hourListRef.current
+          ?.querySelector<HTMLElement>('[data-selected="true"]')
+          ?.scrollIntoView({ block: "center", inline: "nearest" })
+        minuteListRef.current
+          ?.querySelector<HTMLElement>('[data-selected="true"]')
+          ?.scrollIntoView({ block: "center", inline: "nearest" })
+      })
+      return () => window.cancelAnimationFrame(id)
+    }, [open, hour, minute])
 
     const handleHourChange = (h: string) => {
       setHour(h)
-      if (minute) {
-        onChange?.(`${h}:${minute}`)
-      }
+      if (minute) onChange?.(`${h}:${minute}`)
     }
 
     const handleMinuteChange = (m: string) => {
       setMinute(m)
-      if (hour) {
-        onChange?.(`${hour}:${m}`)
-      }
+      if (hour) onChange?.(`${hour}:${m}`)
     }
 
     const handleClear = () => {
@@ -77,7 +124,21 @@ const TimePicker = React.forwardRef<HTMLButtonElement, TimePickerProps>(
       onChange?.("")
     }
 
-    const displayValue = value ? value : ""
+    const displayValue = value || ""
+
+    const listClassName = cn(
+      "flex w-16 flex-col gap-1 max-h-64 overflow-y-auto overflow-x-hidden overscroll-contain",
+      "pr-1 scrollbar-thin scrollbar-thumb-slate-600 scrollbar-track-slate-800"
+    )
+
+    const optionClassName = (selected: boolean) =>
+      cn(
+        "w-14 h-10 shrink-0 rounded-lg text-sm font-medium transition-colors duration-150",
+        "hover:bg-bronze-500/25 hover:text-bronze-200",
+        selected
+          ? "bg-bronze-500 text-slate-900 font-bold ring-2 ring-bronze-300/80 shadow-md"
+          : "text-slate-300 bg-slate-700/50"
+      )
 
     return (
       <div className={cn("w-full space-y-2", className)}>
@@ -99,13 +160,10 @@ const TimePicker = React.forwardRef<HTMLButtonElement, TimePickerProps>(
                 "focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-offset-2 focus-visible:ring-offset-dark-50",
                 "disabled:cursor-not-allowed disabled:opacity-50",
                 {
-                  // Default state
                   "border-slate-700 text-slate-100 focus-visible:border-bronze-500 focus-visible:ring-bronze-500/20":
                     !error && !success,
-                  // Error state
                   "border-error-500 text-error-200 focus-visible:ring-error-500/20":
                     error,
-                  // Success state
                   "border-success-500 text-success-200 focus-visible:ring-success-500/20":
                     success,
                 }
@@ -130,66 +188,66 @@ const TimePicker = React.forwardRef<HTMLButtonElement, TimePickerProps>(
             className="w-auto p-0 bg-slate-800 border-2 border-slate-700 rounded-xl shadow-lg"
             align="start"
             dir="rtl"
+            onOpenAutoFocus={(e) => e.preventDefault()}
+            onWheel={(e) => e.stopPropagation()}
           >
             <div className="p-4">
               <div className="flex items-center gap-4">
-                {/* Hour Selector */}
                 <div className="flex flex-col items-center gap-2">
                   <label className="text-xs font-medium text-slate-400 mb-1">
                     ساعت
                   </label>
-                  <div className="flex flex-col gap-1 max-h-64 overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-slate-600 scrollbar-track-slate-800">
-                    {hours.map((h) => (
-                      <button
-                        key={h}
-                        type="button"
-                        onClick={() => handleHourChange(h)}
-                        className={cn(
-                          "w-14 h-10 rounded-lg text-sm font-medium transition-all duration-200",
-                          "hover:bg-bronze-500/20 hover:text-bronze-300 hover:scale-105",
-                          hour === h
-                            ? "bg-gradient-to-br from-bronze-500 to-bronze-600 text-slate-900 font-bold shadow-lg scale-105"
-                            : "text-slate-300 bg-slate-700/50"
-                        )}
-                      >
-                        {h}
-                      </button>
-                    ))}
+                  <div
+                    ref={hourListRef}
+                    className={listClassName}
+                  >
+                    {HOURS.map((h) => {
+                      const selected = hour === h
+                      return (
+                        <button
+                          key={h}
+                          type="button"
+                          data-selected={selected ? "true" : undefined}
+                          onClick={() => handleHourChange(h)}
+                          className={optionClassName(selected)}
+                        >
+                          {h}
+                        </button>
+                      )
+                    })}
                   </div>
                 </div>
 
-                {/* Separator */}
                 <div className="flex items-center h-64">
                   <span className="text-3xl font-bold text-bronze-400">:</span>
                 </div>
 
-                {/* Minute Selector */}
                 <div className="flex flex-col items-center gap-2">
                   <label className="text-xs font-medium text-slate-400 mb-1">
                     دقیقه
                   </label>
-                  <div className="flex flex-col gap-1 max-h-64 overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-slate-600 scrollbar-track-slate-800">
-                    {minutes.map((m) => (
-                      <button
-                        key={m}
-                        type="button"
-                        onClick={() => handleMinuteChange(m)}
-                        className={cn(
-                          "w-14 h-10 rounded-lg text-sm font-medium transition-all duration-200",
-                          "hover:bg-bronze-500/20 hover:text-bronze-300 hover:scale-105",
-                          minute === m
-                            ? "bg-gradient-to-br from-bronze-500 to-bronze-600 text-slate-900 font-bold shadow-lg scale-105"
-                            : "text-slate-300 bg-slate-700/50"
-                        )}
-                      >
-                        {m}
-                      </button>
-                    ))}
+                  <div
+                    ref={minuteListRef}
+                    className={listClassName}
+                  >
+                    {MINUTES.map((m) => {
+                      const selected = minute === m
+                      return (
+                        <button
+                          key={m}
+                          type="button"
+                          data-selected={selected ? "true" : undefined}
+                          onClick={() => handleMinuteChange(m)}
+                          className={optionClassName(selected)}
+                        >
+                          {m}
+                        </button>
+                      )
+                    })}
                   </div>
                 </div>
               </div>
 
-              {/* Actions */}
               <div className="flex items-center justify-between gap-2 mt-4 pt-4 border-t border-slate-700">
                 <Button
                   type="button"

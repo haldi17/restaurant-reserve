@@ -4,7 +4,7 @@ import { verifyToken } from "@/lib/auth/jwt"
 import { prisma } from "@/lib/db/prisma"
 import { z } from "zod"
 import { getIO } from "@/lib/websocket/server"
-import { emitAdminMenuInvalidations } from "@/lib/websocket/invalidation"
+import { emitQueryInvalidation } from "@/lib/websocket/invalidation"
 
 const updateItemSchema = z.object({
   categoryId: z.string().optional(),
@@ -25,6 +25,7 @@ const updateItemSchema = z.object({
   isActive: z.boolean().optional(),
   kitchenStation: z.string().optional().nullable(),
   dietaryTags: z.array(z.string()).optional().nullable(),
+  priceOverrides: z.record(z.string(), z.number().min(0)).optional(), // { priceListId: price }
 })
 
 export async function GET(
@@ -43,6 +44,7 @@ export async function GET(
       include: {
         category: { select: { id: true, name: true } },
         variants: { orderBy: { sortOrder: "asc" } },
+        prices: { include: { priceList: { select: { id: true, name: true } } } },
       },
     })
     if (!item) return NextResponse.json({ error: "آیتم یافت نشد" }, { status: 404 })
@@ -68,27 +70,57 @@ export async function PATCH(
     const parsed = updateItemSchema.safeParse(body)
     if (!parsed.success) return NextResponse.json({ error: "اطلاعات نامعتبر" }, { status: 400 })
     const data = parsed.data
+    const { priceOverrides, ...updateData } = data
+
     const item = await prisma.menuItem.update({
       where: { id },
       data: {
-        ...(data.categoryId !== undefined && { categoryId: data.categoryId }),
-        ...(data.name !== undefined && { name: data.name.trim() }),
-        ...(data.description !== undefined && { description: data.description?.trim() || null }),
-        ...(data.imageUrl !== undefined && { imageUrl: data.imageUrl && data.imageUrl !== "" ? data.imageUrl : null }),
-        ...(data.price !== undefined && { price: data.price }),
-        ...(data.originalPrice !== undefined && { originalPrice: data.originalPrice }),
-        ...(data.badge !== undefined && { badge: data.badge?.trim() || null }),
-        ...(data.sortOrder !== undefined && { sortOrder: data.sortOrder }),
-        ...(data.isActive !== undefined && { isActive: data.isActive }),
-        ...(data.kitchenStation !== undefined && { kitchenStation: data.kitchenStation?.trim() || null }),
-        ...(data.dietaryTags !== undefined && { dietaryTags: data.dietaryTags }),
+        ...(updateData.categoryId !== undefined && { categoryId: updateData.categoryId }),
+        ...(updateData.name !== undefined && { name: updateData.name.trim() }),
+        ...(updateData.description !== undefined && { description: updateData.description?.trim() || null }),
+        ...(updateData.imageUrl !== undefined && { imageUrl: updateData.imageUrl && updateData.imageUrl !== "" ? updateData.imageUrl : null }),
+        ...(updateData.price !== undefined && { price: updateData.price }),
+        ...(updateData.originalPrice !== undefined && { originalPrice: updateData.originalPrice }),
+        ...(updateData.badge !== undefined && { badge: updateData.badge?.trim() || null }),
+        ...(updateData.sortOrder !== undefined && { sortOrder: updateData.sortOrder }),
+        ...(updateData.isActive !== undefined && { isActive: updateData.isActive }),
+        ...(updateData.kitchenStation !== undefined && { kitchenStation: updateData.kitchenStation?.trim() || null }),
+        ...(updateData.dietaryTags !== undefined && { dietaryTags: updateData.dietaryTags }),
       },
       include: {
         category: { select: { id: true, name: true } },
         variants: { orderBy: { sortOrder: "asc" } },
+        prices: { include: { priceList: { select: { id: true, name: true } } } },
       },
     })
-    emitAdminMenuInvalidations(getIO())
+
+    if (priceOverrides !== undefined && typeof priceOverrides === "object") {
+      const keepIds = Object.keys(priceOverrides)
+      await prisma.menuItemPrice.deleteMany({
+        where: {
+          menuItemId: id,
+          ...(keepIds.length > 0
+            ? { priceListId: { notIn: keepIds } }
+            : {}),
+        },
+      })
+      for (const [priceListId, price] of Object.entries(priceOverrides)) {
+        await prisma.menuItemPrice.upsert({
+          where: {
+            menuItemId_priceListId: { menuItemId: id, priceListId },
+          },
+          create: { menuItemId: id, priceListId, price },
+          update: { price },
+        })
+      }
+    }
+
+    const io = getIO()
+    emitQueryInvalidation(io, ["admin"], ["admin", "price-lists"])
+    emitQueryInvalidation(io, ["admin"], ["admin", "menu", "categories"])
+    emitQueryInvalidation(io, ["admin"], ["admin", "menu", "items"])
+    emitQueryInvalidation(io, ["pos", "staff"], ["admin", "price-lists"])
+    emitQueryInvalidation(io, ["broadcast"], ["menu"], { broadcast: true })
     return NextResponse.json({ item })
   } catch (error: any) {
     if (error?.code === "P2025") return NextResponse.json({ error: "آیتم یافت نشد" }, { status: 404 })
@@ -109,7 +141,12 @@ export async function DELETE(
 
     const { id } = await params
     await prisma.menuItem.delete({ where: { id } })
-    emitAdminMenuInvalidations(getIO())
+    const io = getIO()
+    emitQueryInvalidation(io, ["admin"], ["admin", "price-lists"])
+    emitQueryInvalidation(io, ["admin"], ["admin", "menu", "categories"])
+    emitQueryInvalidation(io, ["admin"], ["admin", "menu", "items"])
+    emitQueryInvalidation(io, ["pos", "staff"], ["admin", "price-lists"])
+    emitQueryInvalidation(io, ["broadcast"], ["menu"], { broadcast: true })
     return NextResponse.json({ success: true })
   } catch (error: any) {
     if (error?.code === "P2025") return NextResponse.json({ error: "آیتم یافت نشد" }, { status: 404 })

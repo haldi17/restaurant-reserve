@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/db/prisma"
+import {
+  dayBounds,
+  OCCUPYING_RESERVATION_STATUSES,
+} from "@/lib/reservations/occupancy"
+import { DEFAULT_VENUE_TIME_ZONE } from "@/lib/dates"
 
 // GET /api/events/[id]/capacity
 // Returns available tables count for the event date
@@ -24,11 +29,10 @@ export async function GET(
       )
     }
 
-    const eventDate = new Date(event.date)
-    const startOfDay = new Date(eventDate)
-    startOfDay.setHours(0, 0, 0, 0)
-    const endOfDay = new Date(eventDate)
-    endOfDay.setHours(23, 59, 59, 999)
+    const { startOfDay, endOfDay } = dayBounds(
+      event.date,
+      DEFAULT_VENUE_TIME_ZONE
+    )
 
     // Get sections with stage view or full view (event capacity is based on these)
     // Both "دید کامل" and "دید به سن (شمارش در ظرفیت رویداد)" count toward event capacity
@@ -56,7 +60,7 @@ export async function GET(
         lte: endOfDay,
       },
       status: {
-        in: ["pending", "confirmed"],
+        in: OCCUPYING_RESERVATION_STATUSES,
       },
     }
 

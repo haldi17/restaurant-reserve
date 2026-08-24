@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { Suspense, useState, useEffect } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useAuth } from "@/hooks/useAuth"
 import { Button } from "@/components/ui/button"
@@ -12,7 +12,7 @@ function isSafeRedirect(path: string | null): path is string {
   return path.startsWith("/") && !path.startsWith("//")
 }
 
-export default function LoginPage() {
+function LoginPageInner() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const [phone, setPhone] = useState("")
@@ -31,6 +31,10 @@ export default function LoginPage() {
         router.push("/staff")
       } else if (user.role === "kitchen") {
         router.push("/kitchen")
+      } else if (user.role === "courier_admin") {
+        router.push("/courier-admin")
+      } else if (user.role === "courier") {
+        router.push("/courier")
       } else {
         const redirect = searchParams.get("redirect")
         router.push(isSafeRedirect(redirect) ? redirect : "/")
@@ -265,5 +269,13 @@ export default function LoginPage() {
       </Card>
       </div>
     </div>
+  )
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen flex items-center justify-center">در حال بارگذاری...</div>}>
+      <LoginPageInner />
+    </Suspense>
   )
 }

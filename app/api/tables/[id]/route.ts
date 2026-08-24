@@ -4,6 +4,7 @@ import { verifyToken } from "@/lib/auth/jwt"
 import { prisma } from "@/lib/db/prisma"
 import { getIO } from "@/lib/websocket/server"
 import { emitAdminTablesInvalidations } from "@/lib/websocket/invalidation"
+import { OCCUPYING_RESERVATION_STATUSES } from "@/lib/reservations/occupancy"
 
 // PATCH /api/tables/[id] - Update table
 export async function PATCH(
@@ -187,7 +188,7 @@ export async function DELETE(
         reservations: {
           where: {
             status: {
-              in: ["pending", "confirmed"],
+              in: OCCUPYING_RESERVATION_STATUSES,
             },
           },
         },

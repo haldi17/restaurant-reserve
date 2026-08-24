@@ -33,12 +33,10 @@ export async function POST(request: NextRequest) {
       },
     })
 
-    // TEMPORARY: Static OTP code for development (disable SMS)
-    const otpCode = "123456"
+    const otpCode = Math.floor(100000 + Math.random() * 900000).toString()
     const expiresAt = new Date(Date.now() + 5 * 60 * 1000) // 5 minutes
 
-    // Store OTP in database
-    await prisma.oTPCode.create({
+    const otpRow = await prisma.oTPCode.create({
       data: {
         phone: phoneNumber,
         code: otpCode,
@@ -46,19 +44,19 @@ export async function POST(request: NextRequest) {
       },
     })
 
-    // TEMPORARY: Skip SMS sending - using static code 123456
-    // TODO: Re-enable SMS later by uncommenting below and removing static code above
-    // const smsSent = await sendOTP(phoneNumber, otpCode)
-    // if (!smsSent) {
-    //   return NextResponse.json(
-    //     { error: "خطا در ارسال پیامک" },
-    //     { status: 500 }
-    //   )
-    // }
+    const smsSent = await sendOTP(phoneNumber, otpCode)
+    if (!smsSent) {
+      // Do not leave a usable OTP when the user never received the SMS
+      await prisma.oTPCode.delete({ where: { id: otpRow.id } }).catch(() => {})
+      return NextResponse.json(
+        { error: "خطا در ارسال پیامک" },
+        { status: 500 }
+      )
+    }
 
     return NextResponse.json({
       success: true,
-      message: "کد تایید ارسال شد (کد: 123456)",
+      message: "کد تایید ارسال شد",
     })
   } catch (error: any) {
     console.error("Send OTP error:", error)

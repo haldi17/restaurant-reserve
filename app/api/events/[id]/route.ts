@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { prisma } from "@/lib/db/prisma"
 import { getIO } from "@/lib/websocket/server"
-import { emitAdminEventsInvalidations } from "@/lib/websocket/invalidation"
+import { emitQueryInvalidation } from "@/lib/websocket/invalidation"
 
 export async function PATCH(
   request: Request,
@@ -27,10 +27,9 @@ export async function PATCH(
     fullDetailsLink: body.fullDetailsLink !== undefined ? (body.fullDetailsLink || null) : undefined,
   }
 
-  // Handle programItems JSON stringification
   if (body.programItems !== undefined) {
-    updateData.programItems = Array.isArray(body.programItems) 
-      ? JSON.stringify(body.programItems) 
+    updateData.programItems = Array.isArray(body.programItems)
+      ? JSON.stringify(body.programItems)
       : body.programItems
   }
 
@@ -39,7 +38,8 @@ export async function PATCH(
     data: updateData,
   })
 
-  emitAdminEventsInvalidations(getIO())
+  const io = getIO()
+  emitQueryInvalidation(io, ["admin"], ["admin", "events"])
   return NextResponse.json({ event: updated })
 }
 
@@ -50,6 +50,7 @@ export async function DELETE(
   const { id } = await params
 
   await prisma.event.delete({ where: { id } })
-  emitAdminEventsInvalidations(getIO())
+  const io = getIO()
+  emitQueryInvalidation(io, ["admin"], ["admin", "events"])
   return NextResponse.json({ ok: true })
 }

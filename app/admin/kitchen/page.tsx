@@ -59,16 +59,18 @@ export default function AdminKitchenPage() {
   const [addRole, setAddRole] = useState<string>("kitchen")
   const [addPassword, setAddPassword] = useState("")
   const [addConfirmPassword, setAddConfirmPassword] = useState("")
+  const [addLocationIds, setAddLocationIds] = useState<string[]>([])
 
+  const [filterLocationId, setFilterLocationId] = useState<string | undefined>(undefined)
   const [assignLocationDialogOpen, setAssignLocationDialogOpen] = useState(false)
   const [assignStaffId, setAssignStaffId] = useState<string | null>(null)
   const [assignLocationIds, setAssignLocationIds] = useState<string[]>([])
   const [isAssigningLocation, setIsAssigningLocation] = useState(false)
 
   const { data: staffData, isLoading: isLoadingStaff } = useQuery({
-    queryKey: ["admin", "staff"],
+    queryKey: ["admin", "staff", "kitchen"],
     queryFn: async () => {
-      const response = await axios.get("/api/admin/staff")
+      const response = await axios.get("/api/admin/staff", { params: { role: "kitchen" } })
       return response.data.staff || []
     },
   })
@@ -81,7 +83,14 @@ export default function AdminKitchenPage() {
     },
   })
 
-  const kitchenStaff = (staffData || []).filter((s: any) => s.role === "kitchen")
+  const kitchenStaffAll = (staffData || []).filter((s: any) => s.role === "kitchen")
+  const kitchenStaff = filterLocationId
+    ? kitchenStaffAll.filter((s: any) =>
+        (s.staffLocationAssignments || []).some(
+          (a: any) => (a.locationId || a.location?.id) === filterLocationId
+        )
+      )
+    : kitchenStaffAll
 
   const unassignLocationMutation = useMutation({
     mutationFn: async ({ staffId, locationId }: { staffId: string; locationId: string }) => {
@@ -99,12 +108,28 @@ export default function AdminKitchenPage() {
       gender?: string
       password?: string
       role?: string
+      locationIds?: string[]
     }) => {
+      const { locationIds, ...rest } = payload
       const { data } = await axios.post("/api/admin/staff", {
-        ...payload,
+        ...rest,
         sectionIds: [],
         role: payload.role || "kitchen",
       })
+      const staffId = data?.staff?.id
+      if (staffId && locationIds?.length) {
+        try {
+          for (const locationId of locationIds) {
+            await axios.post("/api/admin/staff/location-assignments", {
+              staffId,
+              locationId,
+            })
+          }
+        } catch (err) {
+          await axios.delete(`/api/admin/staff/${staffId}`).catch(() => {})
+          throw err
+        }
+      }
       return data.staff
     },
     onSuccess: () => {
@@ -117,6 +142,7 @@ export default function AdminKitchenPage() {
       setAddRole("kitchen")
       setAddPassword("")
       setAddConfirmPassword("")
+      setAddLocationIds([])
       toast.success("کارمند آشپزخانه اضافه شد")
     },
     onError: (error: any) => {
@@ -318,6 +344,7 @@ export default function AdminKitchenPage() {
       gender: addGender === "none" ? undefined : (addGender as string),
       password: addPassword || undefined,
       role: addRole,
+      locationIds: addLocationIds.length ? addLocationIds : undefined,
     })
   }
 
@@ -352,6 +379,43 @@ export default function AdminKitchenPage() {
           </Button>
         </div>
       </div>
+
+      {/* Filters - same format as staff/POS */}
+      <Card className="border-slate-700/50">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-slate-100">
+            <MapPin className="h-5 w-5" />
+            فیلتر کارکنان
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="flex flex-wrap items-end gap-4">
+            <div className="min-w-[180px]">
+              <Label className="mb-2 block text-sm text-slate-300">مکان</Label>
+              <Select
+                value={filterLocationId ?? "all"}
+                onValueChange={(v) => setFilterLocationId(v === "all" ? undefined : v)}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="همه مکان‌ها" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">همه مکان‌ها</SelectItem>
+                  {locationsData?.map((loc: any) => (
+                    <SelectItem key={loc.id} value={loc.id}>{loc.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <Button
+              variant="outline"
+              onClick={() => setFilterLocationId(undefined)}
+            >
+              پاک کردن فیلتر
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
 
       <Card className="border-slate-700/50">
         <CardHeader>
@@ -595,7 +659,13 @@ export default function AdminKitchenPage() {
       </Dialog>
 
       {/* Add staff dialog */}
-      <Dialog open={addStaffOpen} onOpenChange={setAddStaffOpen}>
+      <Dialog
+        open={addStaffOpen}
+        onOpenChange={(open) => {
+          setAddStaffOpen(open)
+          if (open) setAddLocationIds([])
+        }}
+      >
         <DialogContent className="admin-panel max-w-lg max-h-[90vh] overflow-y-auto" data-admin-panel="true">
           <DialogHeader>
             <DialogTitle>افزودن کارمند آشپزخانه</DialogTitle>
@@ -619,6 +689,18 @@ export default function AdminKitchenPage() {
             onPasswordChange={setAddPassword}
             onConfirmPasswordChange={setAddConfirmPassword}
           />
+          <div className="space-y-2">
+            <Label className="text-slate-300">اختصاص به مکان‌ها</Label>
+            <MultiSelect
+              options={locationOptionsForAssign}
+              value={addLocationIds}
+              onChange={setAddLocationIds}
+              placeholder="انتخاب مکان‌ها"
+              className="mt-1"
+              maxDisplay={3}
+              searchable
+            />
+          </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setAddStaffOpen(false)}>انصراف</Button>
             <Button onClick={handleAddStaff} disabled={createStaffMutation.isPending || !addPhone.trim()} className="gap-2">

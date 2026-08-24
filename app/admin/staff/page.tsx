@@ -73,9 +73,9 @@ export default function AdminStaffPage() {
   const [addRole, setAddRole] = useState<string>("staff")
 
   const { data: staffData, isLoading: isLoadingStaff } = useQuery({
-    queryKey: ["admin", "staff"],
+    queryKey: ["admin", "staff", "staff"],
     queryFn: async () => {
-      const response = await axios.get("/api/admin/staff")
+      const response = await axios.get("/api/admin/staff", { params: { role: "staff" } })
       return response.data.staff || []
     },
   })
@@ -105,26 +105,20 @@ export default function AdminStaffPage() {
     : sectionsData
 
   // Filter staff based on location and section filters
+  // API returns section.location.id (not section.locationId), so use location?.id
   const filteredStaff = staffData?.filter((s: any) => {
     const assignments = s.staffSectionAssignments || []
+    const locId = (a: any) => a.section?.location?.id
     if (filterLocationId && filterSectionId) {
-      // Filter by both location and section
-      return assignments.some((assignment: any) => 
-        assignment.section?.locationId === filterLocationId && 
-        assignment.sectionId === filterSectionId
+      return assignments.some((a: any) =>
+        locId(a) === filterLocationId && a.sectionId === filterSectionId
       )
     } else if (filterLocationId) {
-      // Filter by location only
-      return assignments.some((assignment: any) => 
-        assignment.section?.locationId === filterLocationId
-      )
+      return assignments.some((a: any) => locId(a) === filterLocationId)
     } else if (filterSectionId) {
-      // Filter by section only
-      return assignments.some((assignment: any) => 
-        assignment.sectionId === filterSectionId
-      )
+      return assignments.some((a: any) => a.sectionId === filterSectionId)
     }
-    return true // Show all if no filters
+    return true
   }) || []
 
   const assignMutation = useMutation({
@@ -392,22 +386,27 @@ export default function AdminStaffPage() {
       toast.error("کارمند را انتخاب کنید")
       return
     }
+    if (!assignLocationId) {
+      toast.error("مکان را انتخاب کنید")
+      return
+    }
     
     setIsAssigning(true)
     try {
-      // Get current assignments for this staff
+      // Only diff against assignments in the selected location so other locations stay intact
       const staff = staffData?.find((s: any) => s.id === assignStaffId)
-      const currentSectionIds = staff?.staffSectionAssignments?.map(
-        (a: any) => a.sectionId
-      ) || []
+      const currentInLocation = (staff?.staffSectionAssignments || [])
+        .filter((a: any) => {
+          const sec = sectionsData?.find((s: any) => s.id === a.sectionId)
+          return sec?.locationId === assignLocationId
+        })
+        .map((a: any) => a.sectionId as string)
       
-      // Find sections to add (in new selection but not in current)
       const sectionsToAdd = assignSectionIds.filter(
-        (id: string) => !currentSectionIds.includes(id)
+        (id: string) => !currentInLocation.includes(id)
       )
       
-      // Find sections to remove (in current but not in new selection)
-      const sectionsToRemove = currentSectionIds.filter(
+      const sectionsToRemove = currentInLocation.filter(
         (id: string) => !assignSectionIds.includes(id)
       )
       
@@ -450,10 +449,26 @@ export default function AdminStaffPage() {
     }
   }
 
-  // Location filter is now optional - just for filtering the view, doesn't restrict selection
+  // First select location, then sections for that location load; clear section selection when location changes
   const handleAssignLocationChange = (locationId: string | undefined) => {
     setAssignLocationId(locationId)
-    // Don't filter selected sections - allow selections from all locations
+    if (!locationId) {
+      setAssignSectionIds([])
+      return
+    }
+    // When staff is selected, pre-fill section IDs that belong to this location
+    if (assignStaffId && staffData) {
+      const staff = staffData.find((s: any) => s.id === assignStaffId)
+      const inThisLocation = (staff?.staffSectionAssignments || [])
+        .filter((a: any) => {
+          const sec = sectionsData?.find((s: any) => s.id === a.sectionId)
+          return sec?.locationId === locationId
+        })
+        .map((a: any) => a.sectionId)
+      setAssignSectionIds(inThisLocation)
+    } else {
+      setAssignSectionIds([])
+    }
   }
 
   // Reset section when filter location changes
@@ -462,29 +477,16 @@ export default function AdminStaffPage() {
     setFilterSectionId(undefined) // Reset section filter when location changes
   }
 
-  // Helper function to populate assignments for a staff member
+  // Helper function to populate assignments for a staff member (location must be selected separately to see sections)
   const populateStaffAssignments = (staffId: string | null) => {
     if (!staffId || !staffData) {
       setAssignLocationId(undefined)
       setAssignSectionIds([])
       return
     }
-    
-    const staff = staffData.find((s: any) => s.id === staffId)
-    if (staff && staff.staffSectionAssignments && staff.staffSectionAssignments.length > 0) {
-      // Get all assigned section IDs
-      const assignedSectionIds = staff.staffSectionAssignments.map(
-        (assignment: any) => assignment.sectionId
-      )
-      setAssignSectionIds(assignedSectionIds)
-      
-        // Don't pre-select location - allow viewing/selecting from all locations
-        setAssignLocationId(undefined)
-    } else {
-      // New staff or no assignments
-      setAssignLocationId(undefined)
-      setAssignSectionIds([])
-    }
+    // Don't pre-select location or sections; user selects location first, then sections for that location load
+    setAssignLocationId(undefined)
+    setAssignSectionIds([])
   }
 
   // Open assign dialog with optional staff ID pre-filled
@@ -510,13 +512,13 @@ export default function AdminStaffPage() {
     }
   }) || []
   
-  // Filter sections by location if a location filter is selected (for display only)
+  // Sections for assign: only show after location is selected (sections of that location)
   const displaySectionsForAssign = assignLocationId
     ? sectionOptionsForAssign.filter((opt: any) => {
         const section = sectionsData?.find((sec: any) => sec.id === opt.value)
         return section?.locationId === assignLocationId
       })
-    : sectionOptionsForAssign
+    : []
 
   const uploadImage = async (file: File) => {
     const formData = new FormData()
@@ -563,7 +565,7 @@ export default function AdminStaffPage() {
                 مکان
               </label>
               <Select
-                value={filterLocationId || ""}
+                value={filterLocationId ?? "all"}
                 onValueChange={(value) => handleFilterLocationChange(value === "all" ? undefined : value)}
               >
                 <SelectTrigger>
@@ -584,7 +586,7 @@ export default function AdminStaffPage() {
                 سکشن
               </label>
               <Select
-                value={filterSectionId || ""}
+                value={filterSectionId ?? "all"}
                 onValueChange={(value) => setFilterSectionId(value === "all" ? undefined : value)}
                 disabled={!filterLocationId}
               >
@@ -929,7 +931,7 @@ export default function AdminStaffPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Assign Section Dialog */}
+      {/* Assign Section Dialog: first select location, then sections for that location load */}
       <Dialog open={assignDialogOpen} onOpenChange={setAssignDialogOpen}>
         <DialogContent className="admin-panel max-w-md" data-admin-panel="true">
           <DialogHeader>
@@ -955,16 +957,15 @@ export default function AdminStaffPage() {
               </Select>
             </div>
             <div>
-              <Label className="text-slate-300">فیلتر بر اساس مکان (اختیاری)</Label>
+              <Label className="text-slate-300">مکان</Label>
               <Select
                 value={assignLocationId || ""}
-                onValueChange={(value) => handleAssignLocationChange(value === "all" ? undefined : value)}
+                onValueChange={(value) => handleAssignLocationChange(value === "" ? undefined : value)}
               >
                 <SelectTrigger className="mt-2">
-                  <SelectValue placeholder="همه مکان‌ها" />
+                  <SelectValue placeholder="ابتدا مکان را انتخاب کنید" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">همه مکان‌ها</SelectItem>
                   {locationsData?.map((loc: any) => (
                     <SelectItem key={loc.id} value={loc.id}>
                       {loc.name}
@@ -973,7 +974,7 @@ export default function AdminStaffPage() {
                 </SelectContent>
               </Select>
               <p className="text-xs text-slate-500 mt-1">
-                می‌توانید از مکان‌های مختلف سکشن انتخاب کنید
+                پس از انتخاب مکان، سکشن‌های همان مکان نمایش داده می‌شوند
               </p>
             </div>
             <div>
@@ -982,11 +983,11 @@ export default function AdminStaffPage() {
                 options={displaySectionsForAssign}
                 value={assignSectionIds}
                 onChange={setAssignSectionIds}
-                placeholder="انتخاب سکشن‌ها از یک یا چند مکان"
+                placeholder={assignLocationId ? "انتخاب سکشن‌ها" : "ابتدا مکان را انتخاب کنید"}
                 className="mt-2"
                 maxDisplay={3}
                 searchable={true}
-                disabled={false}
+                disabled={!assignLocationId}
               />
             </div>
           </div>
@@ -1004,7 +1005,7 @@ export default function AdminStaffPage() {
             </Button>
             <Button
               onClick={handleAssign}
-              disabled={isAssigning || !assignStaffId}
+              disabled={isAssigning || !assignStaffId || !assignLocationId}
               className="gap-2"
             >
               <Plus className="h-4 w-4" />

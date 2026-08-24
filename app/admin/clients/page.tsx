@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState, useEffect } from "react"
+import React, { useState, useEffect, useRef } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import axios from "axios"
 import Link from "next/link"
@@ -25,7 +25,13 @@ import {
 import toast from "react-hot-toast"
 import { format } from "date-fns-jalali"
 import { faIR } from "date-fns-jalali/locale"
-import { MessageSquare, Tag, Search, Users } from "lucide-react"
+import { MessageSquare, Tag, Search, User, Plus, MapPin } from "lucide-react"
+import { CustomerForm, CustomerFormValues } from "@/components/admin/customers/CustomerForm"
+import { CustomerAddressList } from "@/components/admin/customers/CustomerAddressList"
+import { CustomerPhoneList } from "@/components/admin/customers/CustomerPhoneList"
+
+const clientsKey = ["admin", "clients"] as const
+const customersKey = ["admin", "customers"] as const
 
 export default function AdminClientsPage() {
   const queryClient = useQueryClient()
@@ -40,15 +46,17 @@ export default function AdminClientsPage() {
   const [promoCodeId, setPromoCodeId] = useState("")
   const [sendAllSms, setSendAllSms] = useState(false)
   const [sendAllPromo, setSendAllPromo] = useState(false)
+  const [profileClientId, setProfileClientId] = useState<string | null>(null)
+  const [addCustomerModal, setAddCustomerModal] = useState(false)
+  const profileCreateTriggeredRef = useRef<string | null>(null)
 
-  // Debounce search
   useEffect(() => {
     const t = setTimeout(() => setSearchDebounced(search), 300)
     return () => clearTimeout(t)
   }, [search])
 
   const { data: clientsData, isLoading: isLoadingClients } = useQuery({
-    queryKey: ["admin", "clients", sortBy, sortOrder, searchDebounced],
+    queryKey: [...clientsKey, sortBy, sortOrder, searchDebounced],
     queryFn: async () => {
       const params = new URLSearchParams({ sortBy, sortOrder })
       if (searchDebounced) params.set("search", searchDebounced)
@@ -66,41 +74,98 @@ export default function AdminClientsPage() {
     enabled: promoModal,
   })
 
+  const { data: profileCustomerData, isLoading: isLoadingProfile, refetch: refetchProfile } = useQuery({
+    queryKey: ["admin", "clients", profileClientId, "customer"],
+    queryFn: async () => {
+      const res = await axios.get(`/api/admin/clients/${profileClientId}/customer`)
+      return res.data.customer as Record<string, unknown> | null
+    },
+    enabled: !!profileClientId,
+  })
+
   const clients = clientsData ?? []
-  const promoCodes = (promoCodesData ?? []).filter((p: any) => p.isActive)
+  const promoCodes = (promoCodesData ?? []).filter((p: { isActive?: boolean }) => p.isActive)
+  const profileCustomer = profileCustomerData ?? null
+  const profileClient = profileClientId ? clients.find((c: { id: string }) => c.id === profileClientId) : null
+
+  const createProfileMutation = useMutation({
+    mutationFn: async () => {
+      const res = await axios.post(`/api/admin/clients/${profileClientId}/customer`)
+      return res.data.customer
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin", "clients", profileClientId, "customer"] })
+      refetchProfile()
+    },
+    onError: (e: { response?: { data?: { error?: string } } }) =>
+      toast.error(e?.response?.data?.error || "خطا"),
+  })
+
+  // When opening profile for a client, auto-create customer record if none (profile = client, not separate)
+  useEffect(() => {
+    if (!profileClientId) {
+      profileCreateTriggeredRef.current = null
+      return
+    }
+    if (profileCustomerData === undefined) return // still loading
+    if (profileCustomerData !== null) return // already have customer
+    if (profileCreateTriggeredRef.current === profileClientId) return // already triggered
+    profileCreateTriggeredRef.current = profileClientId
+    createProfileMutation.mutate()
+  }, [profileClientId, profileCustomerData])
+
+  const createCustomerMutation = useMutation({
+    mutationFn: async (data: CustomerFormValues) => {
+      const res = await axios.post("/api/admin/customers", {
+        name: data.name || null,
+        userId: data.userId || null,
+      })
+      return res.data
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: customersKey })
+      queryClient.invalidateQueries({ queryKey: clientsKey })
+      setAddCustomerModal(false)
+      toast.success("مشتری اضافه شد")
+    },
+    onError: (e: { response?: { data?: { error?: string } } }) =>
+      toast.error(e?.response?.data?.error || "خطا"),
+  })
 
   const sendSmsMutation = useMutation({
     mutationFn: async () => {
       const payload = sendAllSms
-        ? { userIds: clients.map((c: any) => c.id), message: smsMessage }
+        ? { userIds: clients.map((c: { id: string }) => c.id), message: smsMessage }
         : { userIds: Array.from(selectedIds), message: smsMessage }
       const res = await axios.post("/api/admin/clients/send-sms", payload)
       return res.data
     },
-    onSuccess: (data) => {
+    onSuccess: (data: { sent?: number }) => {
       toast.success(`${data.sent} پیامک ارسال شد`)
       setSmsModal(false)
       setSmsMessage("")
       setSelectedIds(new Set())
     },
-    onError: (e: any) => toast.error(e.response?.data?.error || "خطا در ارسال"),
+    onError: (e: { response?: { data?: { error?: string } } }) =>
+      toast.error(e?.response?.data?.error || "خطا در ارسال"),
   })
 
   const sendPromoMutation = useMutation({
     mutationFn: async () => {
       const payload = sendAllPromo
-        ? { userIds: clients.map((c: any) => c.id), promoCodeId }
+        ? { userIds: clients.map((c: { id: string }) => c.id), promoCodeId }
         : { userIds: Array.from(selectedIds), promoCodeId }
       const res = await axios.post("/api/admin/clients/send-promo", payload)
       return res.data
     },
-    onSuccess: (data) => {
+    onSuccess: (data: { sent?: number }) => {
       toast.success(`${data.sent} پیامک با کد تخفیف ارسال شد`)
       setPromoModal(false)
       setPromoCodeId("")
       setSelectedIds(new Set())
     },
-    onError: (e: any) => toast.error(e.response?.data?.error || "خطا در ارسال"),
+    onError: (e: { response?: { data?: { error?: string } } }) =>
+      toast.error(e?.response?.data?.error || "خطا در ارسال"),
   })
 
   const toggleSelect = (id: string) => {
@@ -112,8 +177,14 @@ export default function AdminClientsPage() {
     })
   }
 
-  const selectAll = () => setSelectedIds(new Set(clients.map((c: any) => c.id)))
+  const selectAll = () => setSelectedIds(new Set(clients.map((c: { id: string }) => c.id)))
   const clearSelection = () => setSelectedIds(new Set())
+
+  const userOptions = clients.map((c: { id: string; name: string | null; phone: string | null }) => ({
+    id: c.id,
+    name: c.name,
+    phone: c.phone,
+  }))
 
   if (isLoadingClients) {
     return (
@@ -128,9 +199,15 @@ export default function AdminClientsPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="h1-persian text-gradient-bronze mb-2">مشتریان</h1>
-          <p className="body-large text-slate-400">فیلتر و مدیریت مشتریان، ارسال پیامک و کد تخفیف</p>
+          <p className="body-large text-slate-400">
+            فیلتر و مدیریت مشتریان، پروفایل و آدرس، ارسال پیامک و کد تخفیف
+          </p>
         </div>
         <div className="flex gap-2">
+          <Button variant="outline" onClick={() => setAddCustomerModal(true)} className="gap-2">
+            <Plus className="w-4 h-4" />
+            افزودن مشتری
+          </Button>
           <Button variant="outline" onClick={() => { setSendAllSms(true); setSmsModal(true); }} className="gap-2">
             <MessageSquare className="w-4 h-4" />
             ارسال پیامک به همه
@@ -207,7 +284,14 @@ export default function AdminClientsPage() {
                 </tr>
               </thead>
               <tbody>
-                {clients.map((c: any) => (
+                {clients.map((c: {
+                  id: string
+                  name: string | null
+                  phone: string | null
+                  reservationCount?: number
+                  bookingCount?: number
+                  lastBookingDate?: string
+                }) => (
                   <tr key={c.id} className="border-b border-slate-800">
                     <td className="py-2 px-3">
                       <input
@@ -224,9 +308,18 @@ export default function AdminClientsPage() {
                       {c.lastBookingDate ? format(new Date(c.lastBookingDate), "d MMM yyyy", { locale: faIR }) : "—"}
                     </td>
                     <td className="py-2 px-3">
-                      <Link href={`/admin/reservations?userId=${c.id}`}>
-                        <Button variant="ghost" size="sm">مشاهده رزروها</Button>
-                      </Link>
+                      <div className="flex flex-wrap gap-1">
+                        <Button variant="ghost" size="sm" onClick={() => setProfileClientId(c.id)} className="gap-1">
+                          <MapPin className="w-4 h-4" />
+                          پروفایل و آدرس
+                        </Button>
+                        <Link href={`/admin/reservations?userId=${c.id}`}>
+                          <Button variant="ghost" size="sm" className="gap-1">
+                            <User className="w-4 h-4" />
+                            مشاهده رزروها
+                          </Button>
+                        </Link>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -235,6 +328,63 @@ export default function AdminClientsPage() {
           </div>
         </CardContent>
       </Card>
+
+      {/* Profile & addresses dialog for selected client */}
+      <Dialog open={!!profileClientId} onOpenChange={(open) => !open && setProfileClientId(null)}>
+        <DialogContent className="admin-panel max-w-2xl max-h-[90vh] overflow-y-auto bg-dark-100 border-slate-700 text-slate-100" data-admin-panel="true">
+          <DialogHeader>
+            <DialogTitle>
+              {profileClient ? `${profileClient.name || profileClient.phone || "مشتری"} — پروفایل و آدرس` : "پروفایل مشتری"}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-6 py-2">
+            {isLoadingProfile || createProfileMutation.isPending ? (
+              <div className="text-slate-400 py-4">در حال بارگذاری...</div>
+            ) : profileCustomer ? (
+              <>
+                <CustomerAddressList
+                  customerId={profileCustomer.id as string}
+                  addresses={(profileCustomer.addresses as Array<Record<string, unknown>>) ?? []}
+                  onRefresh={() => refetchProfile()}
+                />
+                <CustomerPhoneList
+                  customerId={profileCustomer.id as string}
+                  phones={(profileCustomer.phones as Array<Record<string, unknown>>) ?? []}
+                  onRefresh={() => refetchProfile()}
+                  primaryPhone={profileClient?.phone ?? undefined}
+                />
+              </>
+            ) : (
+              <div className="space-y-3 py-4">
+                <p className="text-slate-400">پروفایل مشتری ایجاد نشد.</p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => createProfileMutation.mutate()}
+                >
+                  تلاش مجدد
+                </Button>
+              </div>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Add customer (standalone profile, optional link to user) */}
+      <Dialog open={addCustomerModal} onOpenChange={setAddCustomerModal}>
+        <DialogContent className="admin-panel bg-dark-100 border-slate-700 text-slate-100" data-admin-panel="true">
+          <DialogHeader>
+            <DialogTitle>افزودن مشتری (پروفایل و اتصال به کاربر)</DialogTitle>
+          </DialogHeader>
+          <CustomerForm
+            initial={undefined}
+            userOptions={userOptions}
+            onSubmit={(values) => createCustomerMutation.mutate(values)}
+            onCancel={() => setAddCustomerModal(false)}
+            isSubmitting={createCustomerMutation.isPending}
+          />
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={smsModal} onOpenChange={setSmsModal}>
         <DialogContent className="admin-panel bg-dark-100 border-slate-700 text-slate-100" data-admin-panel="true">
@@ -272,7 +422,7 @@ export default function AdminClientsPage() {
                 <SelectValue placeholder="انتخاب کد" />
               </SelectTrigger>
               <SelectContent>
-                {promoCodes.map((p: any) => (
+                {promoCodes.map((p: { id: string; code: string; type: string; value: number }) => (
                   <SelectItem key={p.id} value={p.id}>
                     {p.code} ({p.type === "percent" ? `${p.value}%` : p.value.toLocaleString()})
                   </SelectItem>

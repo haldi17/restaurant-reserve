@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { Suspense, useState, useEffect } from "react"
 import { useSearchParams } from "next/navigation"
 import { useQuery } from "@tanstack/react-query"
 import axios from "axios"
@@ -17,7 +17,7 @@ function useOrderBaseUrl() {
   return window.location.origin
 }
 
-export default function AdminMenuTablesPage() {
+function AdminMenuTablesPageInner() {
   const searchParams = useSearchParams()
   const highlightTableId = searchParams.get("tableId")
   const [copyTableId, setCopyTableId] = useState<string | null>(null)
@@ -199,5 +199,13 @@ export default function AdminMenuTablesPage() {
         )}
       </div>
     </div>
+  )
+}
+
+export default function AdminMenuTablesPage() {
+  return (
+    <Suspense fallback={<div className="p-6 text-slate-400">در حال بارگذاری...</div>}>
+      <AdminMenuTablesPageInner />
+    </Suspense>
   )
 }

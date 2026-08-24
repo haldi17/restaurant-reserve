@@ -57,14 +57,17 @@ cp .env.example .env
 ```env
 DATABASE_URL="postgresql://user:password@localhost:5432/cavo_reservation"
 JWT_SECRET="your-secret-key"
-SMS_API_URL="https://api.dgtech24.com/v1/sms-temp"
+SMS_API_URL="https://your-sms-gateway.example/sms"
 SMS_API_KEY="your-sms-api-key"
+SMS_CLIENT_ID="cavo"
 BAND_SAMAN_MERCHANT_ID="your-merchant-id"
 BAND_SAMAN_TERMINAL_ID="your-terminal-id"
 BAND_SAMAN_SECRET_KEY="your-secret-key"
 BAND_SAMAN_CALLBACK_URL="http://localhost:3000/api/payments/callback"
 NEXTAUTH_URL="http://localhost:3000"
 ```
+
+SMS gateway expects JSON body `{ client_id, intent, to, body }` with Bearer auth (`intent`: `OTP` | `TRANSACTIONAL` | `MARKETING`).
 
 4. راه‌اندازی دیتابیس:
 ```bash
@@ -73,6 +76,9 @@ npm run db:generate
 
 # Push schema to database
 npm run db:push
+
+# Apply partial unique index for active table bookings (if using migrate)
+# prisma/migrations/20260823120000_reservation_active_table_slot_uniq
 
 # Seed initial data (sections and pricing rules)
 npm run db:seed
@@ -84,6 +90,14 @@ npm run dev
 ```
 
 پروژه در آدرس `http://localhost:3000` در دسترس خواهد بود.
+
+### Tests
+
+```bash
+cp .env.test.example .env.test   # if needed
+pnpm test:prepare                # Docker Postgres :5433 + schema + unique index
+TZ=UTC pnpm test
+```
 
 ## ساختار پروژه
 

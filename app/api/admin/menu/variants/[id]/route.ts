@@ -4,7 +4,7 @@ import { verifyToken } from "@/lib/auth/jwt"
 import { prisma } from "@/lib/db/prisma"
 import { z } from "zod"
 import { getIO } from "@/lib/websocket/server"
-import { emitAdminMenuInvalidations } from "@/lib/websocket/invalidation"
+import { emitQueryInvalidation } from "@/lib/websocket/invalidation"
 
 const updateVariantSchema = z.object({
   name: z.string().min(1).optional(),
@@ -37,7 +37,12 @@ export async function PATCH(
         ...(data.isActive !== undefined && { isActive: data.isActive }),
       },
     })
-    emitAdminMenuInvalidations(getIO())
+    const io = getIO()
+    emitQueryInvalidation(io, ["admin"], ["admin", "price-lists"])
+    emitQueryInvalidation(io, ["admin"], ["admin", "menu", "categories"])
+    emitQueryInvalidation(io, ["admin"], ["admin", "menu", "items"])
+    emitQueryInvalidation(io, ["pos", "staff"], ["admin", "price-lists"])
+    emitQueryInvalidation(io, ["broadcast"], ["menu"], { broadcast: true })
     return NextResponse.json({ variant })
   } catch (error: any) {
     if (error?.code === "P2025") return NextResponse.json({ error: "گونه یافت نشد" }, { status: 404 })
@@ -58,7 +63,12 @@ export async function DELETE(
 
     const { id } = await params
     await prisma.menuItemVariant.delete({ where: { id } })
-    emitAdminMenuInvalidations(getIO())
+    const io = getIO()
+    emitQueryInvalidation(io, ["admin"], ["admin", "price-lists"])
+    emitQueryInvalidation(io, ["admin"], ["admin", "menu", "categories"])
+    emitQueryInvalidation(io, ["admin"], ["admin", "menu", "items"])
+    emitQueryInvalidation(io, ["pos", "staff"], ["admin", "price-lists"])
+    emitQueryInvalidation(io, ["broadcast"], ["menu"], { broadcast: true })
     return NextResponse.json({ success: true })
   } catch (error: any) {
     if (error?.code === "P2025") return NextResponse.json({ error: "گونه یافت نشد" }, { status: 404 })

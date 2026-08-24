@@ -2,6 +2,12 @@
  * Generate time slots based on opening hours
  */
 
+import {
+  DEFAULT_VENUE_TIME_ZONE,
+  toCivilDateInZone,
+  weekdayInZone,
+} from "@/lib/dates"
+
 export interface TimeRange {
   open: string // e.g., "08:00"
   close: string // e.g., "22:00"
@@ -133,34 +139,42 @@ export function getOpeningHoursForDay(
   return null
 }
 
+function normalizeRanges(
+  value: TimeRange[] | TimeRange | null | undefined
+): TimeRange[] | null {
+  if (!value) return null
+  if (Array.isArray(value)) return value.length ? value : null
+  if (typeof value === "object" && "open" in value && "close" in value) {
+    return [value as TimeRange]
+  }
+  return null
+}
+
 /**
- * Get opening hours for a specific date
+ * Get opening hours for a specific date (venue timezone civil day + weekday).
  */
 export function getOpeningHoursForDate(
   openingHours: OpeningHours | null | undefined,
-  date: Date
+  date: Date,
+  timeZone: string = DEFAULT_VENUE_TIME_ZONE
 ): TimeRange[] | null {
   if (!openingHours) return null
-  
-  // Format date as YYYY-MM-DD
-  const dateKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
-  
-  // Check if there's a specific date override (highest priority)
+
+  const dateKey = toCivilDateInZone(date, timeZone)
+
   if (openingHours.dates && openingHours.dates[dateKey]) {
-    return openingHours.dates[dateKey]
+    return normalizeRanges(openingHours.dates[dateKey] as any)
   }
-  
-  // Check if there's a weekday override
-  const dayOfWeek = date.getDay()
+
+  const dayOfWeek = weekdayInZone(dateKey, timeZone)
   if (openingHours.days && openingHours.days[dayOfWeek]) {
-    return openingHours.days[dayOfWeek]
+    return normalizeRanges(openingHours.days[dayOfWeek] as any)
   }
-  
-  // Use default
+
   if (openingHours.default) {
-    return openingHours.default
+    return normalizeRanges(openingHours.default as any)
   }
-  
+
   return null
 }
 
@@ -170,21 +184,20 @@ export function getOpeningHoursForDate(
 export function generateLocationTimeSlots(
   openingHours: OpeningHours | null | undefined,
   intervalMinutes: number = 60,
-  date?: Date
+  date?: Date,
+  timeZone: string = DEFAULT_VENUE_TIME_ZONE
 ): string[] {
   if (!openingHours) return []
-  
+
   let ranges: TimeRange[] | null = null
-  
+
   if (date) {
-    // Use date-specific function which checks dates -> days -> default
-    ranges = getOpeningHoursForDate(openingHours, date)
+    ranges = getOpeningHoursForDate(openingHours, date, timeZone)
   } else {
-    // No date provided, use default
-    ranges = openingHours.default || null
+    ranges = normalizeRanges(openingHours.default as any)
   }
-  
+
   if (!ranges || ranges.length === 0) return []
-  
+
   return generateTimeSlotsFromRanges(ranges, intervalMinutes)
 }

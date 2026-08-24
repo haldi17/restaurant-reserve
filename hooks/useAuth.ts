@@ -2,12 +2,18 @@
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import axios from "axios"
-import { useRouter, useSearchParams } from "next/navigation"
+import { useRouter } from "next/navigation"
 import toast from "react-hot-toast"
 
 function isSafeRedirect(path: string | null): path is string {
   if (!path || typeof path !== "string") return false
   return path.startsWith("/") && !path.startsWith("//")
+}
+
+/** Avoid useSearchParams here — SiteHeader mounts this on every page and breaks static prerender. */
+function getRedirectParam(): string | null {
+  if (typeof window === "undefined") return null
+  return new URLSearchParams(window.location.search).get("redirect")
 }
 
 interface User {
@@ -26,7 +32,6 @@ interface AuthResponse {
 export function useAuth() {
   const router = useRouter()
   const queryClient = useQueryClient()
-  const searchParams = useSearchParams()
 
   const { data: user, isLoading } = useQuery({
     queryKey: ["auth", "me"],
@@ -75,7 +80,7 @@ export function useAuth() {
     onSuccess: (data) => {
       queryClient.setQueryData(["auth", "me"], data.user)
       toast.success("ورود موفقیت‌آمیز بود")
-      const redirect = searchParams.get("redirect")
+      const redirect = getRedirectParam()
       if (data.user?.role === "admin") {
         router.push("/admin")
       } else if (data.user?.role === "staff") {
@@ -84,6 +89,10 @@ export function useAuth() {
         router.push("/pos")
       } else if (data.user?.role === "kitchen") {
         router.push("/kitchen")
+      } else if (data.user?.role === "courier_admin") {
+        router.push("/courier-admin")
+      } else if (data.user?.role === "courier") {
+        router.push("/courier")
       } else if (isSafeRedirect(redirect)) {
         router.push(redirect)
       } else {
@@ -125,7 +134,7 @@ export function useAuth() {
     onSuccess: (data) => {
       queryClient.setQueryData(["auth", "me"], data.user)
       toast.success("ورود موفقیت‌آمیز بود")
-      const redirect = searchParams.get("redirect")
+      const redirect = getRedirectParam()
       if (data.user?.role === "admin") {
         router.push("/admin")
       } else if (data.user?.role === "staff") {
@@ -134,6 +143,10 @@ export function useAuth() {
         router.push("/pos")
       } else if (data.user?.role === "kitchen") {
         router.push("/kitchen")
+      } else if (data.user?.role === "courier_admin") {
+        router.push("/courier-admin")
+      } else if (data.user?.role === "courier") {
+        router.push("/courier")
       } else if (isSafeRedirect(redirect)) {
         router.push(redirect)
       } else {
